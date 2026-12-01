@@ -53,6 +53,7 @@
     "prettier": "^3.6.2",
     "standard-version": "^9.5.0",
     "typescript": "^5.9.2",
+    "undici": "5.29.0",
     "vitest": "^3.2.4"
   },
   "types": "dist/index.d.ts",

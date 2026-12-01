@@ -1,6 +1,12 @@
 import { buildTelegramUrl, createRequestTimeout, waitForDelay } from './utils';
 import { ProxyConnectError } from './http-connect';
-import { ProxyRequestError, redactTelegramDiagnostic, requestTelegram } from './telegram-http';
+import {
+  FetchUnavailableError,
+  needsFetchSignalCleanup,
+  ProxyRequestError,
+  redactTelegramDiagnostic,
+  requestTelegram,
+} from './telegram-http';
 import { TelegramProxyAgent } from './telegram-proxy-agent';
 import { SocksAuthenticationError, SocksConnectError } from './socks5';
 import {
@@ -169,7 +175,7 @@ export class TelegramClient {
           error,
         );
       } finally {
-        timeout.dispose();
+        timeout.dispose(!this.proxyAgent && needsFetchSignalCleanup);
       }
     });
   }
@@ -477,6 +483,7 @@ export class TelegramClient {
       const { cause } = error;
       // REP 2/7 окончательны; при удалённом DNS REP 8 нельзя обойти локальным lookup.
       if (
+        cause instanceof FetchUnavailableError ||
         cause instanceof SocksAuthenticationError ||
         (cause instanceof SocksConnectError &&
           (cause.reply === 2 ||

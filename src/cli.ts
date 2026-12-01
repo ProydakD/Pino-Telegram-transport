@@ -4,6 +4,7 @@ import { resolve as resolvePath } from 'node:path';
 import { ProxyConnectError } from './http-connect';
 import { buildTelegramUrl, createRequestTimeout } from './utils';
 import {
+  needsFetchSignalCleanup,
   parseProxyUrl,
   ProxyConfigurationError,
   redactTelegramDiagnostic,
@@ -639,7 +640,7 @@ async function callTelegram<T>(
       error,
     );
   } finally {
-    timeout.dispose();
+    timeout.dispose(!agent && needsFetchSignalCleanup);
   }
 }
 

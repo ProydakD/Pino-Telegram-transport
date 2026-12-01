@@ -768,7 +768,7 @@ function buildClosingTags(openTags: HtmlOpenTag[]): string {
 
 interface RequestTimeoutContext {
   signal?: AbortSignal;
-  dispose: () => void;
+  dispose: (abortOnDispose?: boolean) => void;
   didTimeout: () => boolean;
 }
 
@@ -825,8 +825,7 @@ export function createRequestTimeout(
 
   timer?.unref();
 
-  // Ранний fetch не очищает слушатели на переданном сигнале. Даже без таймера
-  // даём ему сигнал отдельной попытки и в dispose отвязываем его от родителя.
+  // Даже без таймера у каждой попытки свой сигнал, чтобы её очистка не отменяла транспорт.
   const abort = () => {
     clearTimeout(timer);
     controller.abort(parentSignal?.reason);
@@ -836,9 +835,11 @@ export function createRequestTimeout(
 
   return {
     signal: controller.signal,
-    dispose: () => {
+    dispose: (abortOnDispose) => {
       clearTimeout(timer);
       parentSignal?.removeEventListener('abort', abort);
+      // Ранний fetch удерживает подписку до abort(), даже если ответ уже прочитан.
+      if (abortOnDispose) controller.abort();
     },
     didTimeout: () => timedOut,
   };

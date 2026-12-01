@@ -32,6 +32,7 @@ async function listen(t, server, { host = '127.0.0.1', port = 0 } = {}) {
 
 async function startApi(t, replies = []) {
   const requests = [];
+  let handshakes = 0;
   const server = https.createServer(tls, async (req, res) => {
     const url = new URL(req.url, 'https://localhost');
     const method = url.pathname.split('/').pop();
@@ -48,7 +49,14 @@ async function startApi(t, replies = []) {
     const failure = status !== 200 && { description: `Rejected ${url.pathname}: ${password}` };
     res.end(JSON.stringify({ ok: status === 200, result: result[method] ?? true, ...failure }));
   });
-  return { port: await listen(t, server), requests };
+  server.on('secureConnection', () => handshakes++);
+  return {
+    port: await listen(t, server),
+    requests,
+    get handshakes() {
+      return handshakes;
+    },
+  };
 }
 
 // Стенд никогда не подключается к адресу, запрошенному клиентом: upstream всегда loopback.
