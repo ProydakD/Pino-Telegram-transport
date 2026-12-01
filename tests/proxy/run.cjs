@@ -27,7 +27,7 @@ function run(api, proxyUrl, args, { env = {}, timeout = 8000 } = {}) {
         if (error && typeof error.code !== 'number') {
           return reject(new Error(`Fixture process failed (${error.code ?? error.signal})`));
         }
-        resolve({ code: error?.code ?? 0, stderr, output: stdout + stderr });
+        resolve({ code: error?.code ?? 0, stdout, stderr, output: stdout + stderr });
       },
     );
   });
