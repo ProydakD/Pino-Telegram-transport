@@ -18,7 +18,10 @@ for (const category of ['http', 'https']) {
 
     const result = await run(api, undefined, [client], { env });
     assert.equal(result.code, 0, 'direct delivery process failed');
-    assert.equal(result.output.includes(token), false, 'fixture marker present in process output');
+    assert.ok(
+      !result.stdout.includes(token) && !result.stderr.includes(token),
+      'fixture marker present in process output',
+    );
     assert.deepEqual(
       api.requests.slice(1).map(({ verb, method }) => `${verb} ${method}`),
       Array(10).fill('POST sendMessage'),
@@ -41,7 +44,7 @@ test('the application owns the direct route and its pool; explicit proxy remains
   });
   assert.equal(result.code, 0, result.output);
   assert.equal(direct.requests.length, 0);
-  assert.equal(direct.handshakes, 0);
+  assert.equal(direct.connections, 0);
   assert.deepEqual(
     application.requests.map(({ method }) => method),
     [...Array(9).fill('sendMessage'), 'getMe', 'getChat', 'sendMessage', 'getMe', 'getChat'],
@@ -67,7 +70,7 @@ test('an unavailable application proxy does not fall back to the direct route', 
   assert.equal(result.code, 0, result.output);
   assert.equal(proxy.connections, 1);
   assert.deepEqual(proxy.targets, []);
-  assert.equal(api.handshakes, 0);
+  assert.equal(api.connections, 0);
   assert.equal(api.requests.length, 0);
 });
 
@@ -80,7 +83,7 @@ test('without fetch only explicit proxies and custom send work; CLI check never 
   });
   assert.equal(result.code, 0, result.output);
   assert.match(result.stderr, /требуется доступный fetch/);
-  assert.equal(direct.handshakes, 0);
+  assert.equal(direct.connections, 0);
   assert.equal(direct.requests.length, 0);
   assert.deepEqual(
     routed.requests.map(({ verb, method }) => `${verb} ${method}`),
