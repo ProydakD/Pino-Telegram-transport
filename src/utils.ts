@@ -766,8 +766,14 @@ function buildClosingTags(openTags: HtmlOpenTag[]): string {
     .join('');
 }
 
+export interface RequestDeadline {
+  readonly at: number;
+  expire(): never;
+}
+
 interface RequestTimeoutContext {
   signal?: AbortSignal;
+  deadline?: RequestDeadline;
   dispose: (abortOnDispose?: boolean) => void;
   didTimeout: () => boolean;
 }
@@ -816,12 +822,20 @@ export function createRequestTimeout(
 
   const controller = new AbortController();
   let timedOut = false;
-  const timer = hasDeadline
-    ? setTimeout(() => {
-        timedOut = true;
-        controller.abort();
-      }, timeoutMs)
+  const abortOnTimeout = () => {
+    timedOut = true;
+    controller.abort();
+  };
+  const deadline: RequestDeadline | undefined = hasDeadline
+    ? {
+        at: performance.now() + timeoutMs,
+        expire: () => {
+          abortOnTimeout();
+          throw controller.signal.reason;
+        },
+      }
     : undefined;
+  const timer = deadline && setTimeout(abortOnTimeout, timeoutMs);
 
   timer?.unref();
 
@@ -835,6 +849,7 @@ export function createRequestTimeout(
 
   return {
     signal: controller.signal,
+    deadline,
     dispose: (abortOnDispose) => {
       clearTimeout(timer);
       parentSignal?.removeEventListener('abort', abort);

@@ -5,10 +5,12 @@ import { connect as connectTls } from 'node:tls';
 import { Agent, type AgentConnectOpts } from 'agent-base';
 import { openHttpTunnel } from './http-connect';
 import { connectSocks5 } from './socks5';
+import type { RequestDeadline } from './utils';
 
 interface ProxyAttempt {
   signal?: AbortSignal;
-  afterAddress?: string;
+  deadline?: RequestDeadline;
+  afterProxyAddress?: string;
 }
 
 export class TelegramProxyAgent extends Agent {
@@ -17,10 +19,7 @@ export class TelegramProxyAgent extends Agent {
   readonly #pending = new Set<AbortController>();
   #closed = false;
 
-  constructor(
-    proxy: URL,
-    private readonly requestTimeoutMs = 0,
-  ) {
+  constructor(proxy: URL) {
     super({ keepAlive: true, maxFreeSockets: 1 });
     // Агент обслуживает только HTTPS. Не даём agent-base определять протокол по стеку ошибок.
     this.protocol = 'https:';
@@ -32,7 +31,10 @@ export class TelegramProxyAgent extends Agent {
     return this.#proxy;
   }
 
-  createRequest(url: string, options: RequestOptions, afterAddress?: string): ClientRequest {
+  createRequest(
+    url: string,
+    { deadline, afterProxyAddress, ...options }: RequestOptions & ProxyAttempt,
+  ): ClientRequest {
     if (this.#closed) throw new Error('Прокси-агент закрыт');
     const { signal } = options;
     signal?.throwIfAborted();
@@ -49,13 +51,14 @@ export class TelegramProxyAgent extends Agent {
     });
     // Node привязывает signal к ClientRequest, но не передаёт его агенту.
     // agent-base вызывает connect асинхронно, после регистрации сигнала.
-    this.#attempts.set(req, { signal, afterAddress });
+    this.#attempts.set(req, { signal, deadline, afterProxyAddress });
     return req;
   }
 
   async connect(req: ClientRequest, options: AgentConnectOpts) {
     if (this.#closed) throw new Error('Прокси-агент закрыт');
-    const { signal, afterAddress } = this.#attempts.get(req) ?? {};
+    const attempt = this.#attempts.get(req) ?? {};
+    const { signal } = attempt;
     signal?.throwIfAborted();
 
     const handshake = new AbortController();
@@ -63,7 +66,7 @@ export class TelegramProxyAgent extends Agent {
     signal?.addEventListener('abort', abort, { once: true });
     this.#pending.add(handshake);
     try {
-      const socket = await this.#openTunnel(options, handshake.signal, afterAddress);
+      const socket = await this.#openTunnel(options, handshake.signal, attempt);
       if (handshake.signal.aborted) {
         socket.destroy();
         handshake.signal.throwIfAborted();
@@ -84,13 +87,17 @@ export class TelegramProxyAgent extends Agent {
     super.destroy();
   }
 
-  async #openTunnel(options: AgentConnectOpts, signal: AbortSignal, afterAddress?: string) {
+  async #openTunnel(
+    options: AgentConnectOpts,
+    signal: AbortSignal,
+    { deadline, afterProxyAddress }: ProxyAttempt,
+  ) {
     if (!options.secureEndpoint || !options.host) throw new Error('Прокси требует HTTPS-адрес');
     const { host, port, servername } = options;
     const target = { host, port };
     const socket = this.#proxy.protocol.startsWith('socks5')
-      ? await connectSocks5(this.#proxy, target, signal, this.requestTimeoutMs)
-      : await openHttpTunnel(this.#proxy, target, signal, afterAddress);
+      ? await connectSocks5(this.#proxy, target, signal, deadline)
+      : await openHttpTunnel(this.#proxy, target, signal, afterProxyAddress);
     try {
       signal.throwIfAborted();
       // Выбор IP для прокси и SOCKS CONNECT не меняет TLS-имя Bot API.

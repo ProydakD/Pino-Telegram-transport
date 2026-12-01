@@ -130,7 +130,7 @@ export async function runCli(
 
   switch (command) {
     case 'check': {
-      const agent = proxy && new TelegramProxyAgent(proxy, CLI_REQUEST_TIMEOUT_MS);
+      const agent = proxy && new TelegramProxyAgent(proxy);
       try {
         return await handleCheck(options, context, agent);
       } finally {
@@ -591,7 +591,11 @@ async function callTelegram<T>(
   const proxy = agent?.getProxyUrl();
 
   try {
-    const response = await requestTelegram(url, { signal: timeout.signal }, agent);
+    const response = await requestTelegram(
+      url,
+      { signal: timeout.signal, deadline: timeout.deadline },
+      agent,
+    );
 
     let data: TelegramResponse<T> | undefined;
     try {

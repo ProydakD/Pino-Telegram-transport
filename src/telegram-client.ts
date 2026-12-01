@@ -83,8 +83,7 @@ export class TelegramClient {
   readonly signal = this.lifetime.signal;
 
   constructor(private readonly options: NormalizedOptions) {
-    if (options.proxyUrl)
-      this.proxyAgent = new TelegramProxyAgent(options.proxyUrl, options.requestTimeoutMs);
+    if (options.proxyUrl) this.proxyAgent = new TelegramProxyAgent(options.proxyUrl);
   }
 
   close(): void {
@@ -116,6 +115,7 @@ export class TelegramClient {
             headers,
             body,
             signal: timeout.signal,
+            deadline: timeout.deadline,
             afterProxyAddress,
           },
           this.proxyAgent,

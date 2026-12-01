@@ -1,6 +1,7 @@
 import { isIP, type Socket } from 'node:net';
 import { finished } from 'node:stream';
 import { connectToProxy, lookupAddresses } from './proxy-dns';
+import type { RequestDeadline } from './utils';
 
 export class SocksAuthenticationError extends Error {
   constructor() {
@@ -21,7 +22,7 @@ export async function connectSocks5(
   proxy: URL,
   target: { host: string; port: number },
   signal: AbortSignal,
-  timeoutMs = 0,
+  deadline?: RequestDeadline,
 ): Promise<Socket> {
   const addresses =
     proxy.protocol === 'socks5:' && !isIP(target.host)
@@ -30,10 +31,10 @@ export async function connectSocks5(
 
   for (const [index, host] of addresses.entries()) {
     try {
-      // Делим бюджет только между локально разрешёнными адресами назначения.
-      // Последнему адресу оставляем остаток общего дедлайна; ноль не вводит новый таймаут.
-      const addressTimeout = index < addresses.length - 1 ? timeoutMs / addresses.length : 0;
-      return await openSocksTunnel(proxy, { host, port: target.port }, signal, addressTimeout);
+      return await openSocksTunnel(proxy, { host, port: target.port }, signal, {
+        deadline,
+        addressesLeft: addresses.length - index,
+      });
     } catch (error) {
       // Другой адрес может помочь только при отказе CONNECT, а не при отказе
       // авторизации, запрете правилами прокси или обрыве самого соединения с прокси.
@@ -54,7 +55,7 @@ async function openSocksTunnel(
   proxy: URL,
   target: { host: string; port: number },
   signal: AbortSignal,
-  addressTimeout: number,
+  { deadline, addressesLeft }: { deadline?: RequestDeadline; addressesLeft: number },
 ): Promise<Socket> {
   const { socket } = await connectToProxy(proxy, signal);
   const abort = () => socket.destroy();
@@ -89,17 +90,22 @@ async function openSocksTunnel(
 
     const port = Buffer.alloc(2);
     port.writeUInt16BE(target.port);
-    socket.write(Buffer.concat([Buffer.from([5, 1, 0]), encodeSocksAddress(target.host), port]));
-
-    // Таймер начинается после авторизации и касается только ответа CONNECT.
-    // Ни отказ авторизации, ни медленный POST не являются поводом сменить IP.
-    if (addressTimeout > 0) {
-      timer = setTimeout(() => {
-        addressTimedOut = true;
-        socket.destroy();
-      }, addressTimeout);
-      timer.unref();
+    const request = Buffer.concat([Buffer.from([5, 1, 0]), encodeSocksAddress(target.host), port]);
+    signal.throwIfAborted();
+    if (deadline) {
+      const remaining = deadline.at - performance.now();
+      // Не посылаем поздний CONNECT, даже если общий таймер ещё не получил управление.
+      if (remaining <= 0) deadline.expire();
+      // Делим остаток после DNS и авторизации. Последнему адресу хватает общего таймера.
+      if (addressesLeft > 1) {
+        timer = setTimeout(() => {
+          addressTimedOut = true;
+          socket.destroy();
+        }, remaining / addressesLeft);
+        timer.unref();
+      }
     }
+    socket.write(request);
 
     const [replyVersion, reply, reserved, type] = await readSocksBytes(socket, 4);
     if (replyVersion !== 5 || reserved !== 0) throw new Error('Некорректный ответ CONNECT SOCKS5');

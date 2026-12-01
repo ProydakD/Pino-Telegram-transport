@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { join } = require('node:path');
 const test = require('node:test');
+const { setTimeout: delay } = require('node:timers/promises');
 const { run } = require('./run.cjs');
 const { startApi, startConnect, startSocks } = require('./servers.cjs');
 
@@ -27,18 +28,83 @@ function methods(api) {
   return api.requests.map(({ verb, method }) => `${verb} ${method}`);
 }
 
-test('SOCKS5: a stalled destination CONNECT leaves budget for the next IP', async (t) => {
+for (const [label, dnsDelay, firstReply] of [
+  ['slow DNS and stalled CONNECT', '650', 'stall'],
+  ['fast DNS and stalled CONNECT', '0', 'stall'],
+  ['slow DNS and immediate CONNECT refusal', '650', 8],
+]) {
+  test(`SOCKS5: ${label} leaves budget for IPv4 in the first attempt`, async (t) => {
+    const api = await startApi(t);
+    const proxy = await startSocks(t, api.port, 'socks5', {
+      connectReply: ({ type }) => (type === 4 ? firstReply : 0),
+    });
+    const result = await run(api, proxy.url, [sender, 'direct'], {
+      env: { FIXTURE_DUAL_STACK: '1', FIXTURE_DNS_DELAY: dnsDelay, FIXTURE_TIMEOUT: '1000' },
+    });
+    assert.equal(result.code, 0, result.output);
+    assert.deepEqual(
+      proxy.targets.map(({ type }) => type),
+      [4, 1],
+    );
+    assert.deepEqual(methods(api), ['POST sendMessage']);
+  });
+}
+
+test('SOCKS5: the next address shares the new remainder only with untried addresses', async (t) => {
   const api = await startApi(t);
   const proxy = await startSocks(t, api.port, 'socks5', {
-    connectReply: ({ type }) => (type === 4 ? 'stall' : 0),
+    async connectReply({ type, host }) {
+      if (type === 4) return 'stall';
+      if (host === '127.0.0.1') await delay(410);
+      return 0;
+    },
   });
   const result = await run(api, proxy.url, [sender, 'direct'], {
-    env: { FIXTURE_DUAL_STACK: '1', FIXTURE_TIMEOUT: '1000', FIXTURE_ATTEMPTS: '1' },
+    env: {
+      FIXTURE_DUAL_STACK: '1',
+      FIXTURE_THIRD_ADDRESS: '1',
+      FIXTURE_DNS_DELAY: '1000',
+      FIXTURE_TIMEOUT: '2500',
+    },
+  });
+  assert.equal(result.code, 0, result.output);
+  assert.deepEqual(
+    proxy.targets.map(({ host }) => host),
+    ['0:0:0:0:0:0:0:1', '127.0.0.1'],
+  );
+  assert.deepEqual(methods(api), ['POST sendMessage']);
+});
+
+test('SOCKS5: the last stalled address expires with the attempt; a retry gets its own deadline', async (t) => {
+  const api = await startApi(t);
+  const proxy = await startSocks(t, api.port, 'socks5', { connectReply: () => 'stall' });
+  const result = await run(api, proxy.url, [sender, 'direct'], {
+    env: { FIXTURE_DUAL_STACK: '1', FIXTURE_ATTEMPTS: '2', FIXTURE_TIMEOUT: '500' },
+  });
+  assert.equal(result.code, 1, result.output);
+  assert.match(result.stderr, /isTimeout: true/);
+  assert.deepEqual(
+    proxy.targets.map(({ type }) => type),
+    [4, 1, 4, 1],
+  );
+  assert.deepEqual(methods(api), []);
+});
+
+test('SOCKS5: zero deadline does not advance away from a delayed CONNECT', async (t) => {
+  const api = await startApi(t);
+  const proxy = await startSocks(t, api.port, 'socks5', {
+    async connectReply({ type }) {
+      if (type === 4) await delay(200);
+      return 0;
+    },
+  });
+  const result = await run(api, proxy.url, [sender, 'direct'], {
+    env: { FIXTURE_DUAL_STACK: '1', FIXTURE_TIMEOUT: '0' },
   });
   assert.equal(result.code, 0, result.output);
   assert.deepEqual(
     proxy.targets.map(({ type }) => type),
-    [4, 1],
+    [4],
   );
   assert.deepEqual(methods(api), ['POST sendMessage']);
 });

@@ -6,6 +6,7 @@ import { domainToASCII } from 'node:url';
 import { ProxyConnectError } from './http-connect';
 import { SocksAuthenticationError, SocksConnectError } from './socks5';
 import type { TelegramProxyAgent } from './telegram-proxy-agent';
+import type { RequestDeadline } from './utils';
 
 export class ProxyConfigurationError extends Error {}
 
@@ -70,6 +71,7 @@ interface TelegramHttpOptions {
   headers?: Record<string, string>;
   body?: string | FormData;
   signal?: AbortSignal;
+  deadline?: RequestDeadline;
   afterProxyAddress?: string;
 }
 
@@ -84,26 +86,28 @@ export async function requestTelegram(
   options: TelegramHttpOptions,
   agent?: TelegramProxyAgent,
 ): Promise<TelegramHttpResponse> {
+  const { deadline, afterProxyAddress, ...init } = options;
   if (!agent) {
     if (typeof fetch !== 'function') {
       throw new FetchUnavailableError('Для прямых запросов Telegram требуется доступный fetch');
     }
-    return fetch(url, options);
+    return fetch(url, init);
   }
 
-  const { signal, body, afterProxyAddress } = options;
+  const { signal, body } = init;
   // На Node 18 с --no-experimental-fetch глобальных FormData и Response нет.
   const multipart = body === undefined || typeof body === 'string' ? undefined : new Response(body);
   try {
     return await new Promise<TelegramHttpResponse>((resolve, reject) => {
-      const requestOptions = {
+      const req = agent.createRequest(url, {
         method: options.method,
         headers: multipart
           ? { 'content-type': multipart.headers.get('content-type')! }
           : options.headers,
         signal,
-      };
-      const req = agent.createRequest(url, requestOptions, afterProxyAddress);
+        deadline,
+        afterProxyAddress,
+      });
       req.once('error', reject);
       req.once('response', (response) => {
         const status = response.statusCode ?? 502;
