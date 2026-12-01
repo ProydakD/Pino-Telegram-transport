@@ -10,7 +10,7 @@ import {
 import { TelegramProxyAgent } from './telegram-proxy-agent';
 import { SocksAuthenticationError, SocksConnectError } from './socks5';
 import {
-  NormalizedOptions,
+  NormalizedDeliveryOptions,
   TelegramInputFile,
   TelegramRequest,
   TelegramSendPayload,
@@ -82,7 +82,7 @@ export class TelegramClient {
   private readonly lifetime = new AbortController();
   readonly signal = this.lifetime.signal;
 
-  constructor(private readonly options: NormalizedOptions) {
+  constructor(private readonly options: NormalizedDeliveryOptions) {
     if (options.proxyUrl) this.proxyAgent = new TelegramProxyAgent(options.proxyUrl);
   }
 

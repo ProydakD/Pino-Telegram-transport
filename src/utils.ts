@@ -1,4 +1,5 @@
 import {
+  NormalizedDeliveryOptions,
   NormalizedOptions,
   NormalizedTelegramChatTarget,
   RawChatTarget,
@@ -66,7 +67,7 @@ function createConfigurationError(message: string, code: ConfigurationErrorCode)
  * @param options Исходные пользовательские опции.
  * @returns Нормализованный набор опций, готовый к работе транспорта.
  */
-export function normalizeOptions(options: TelegramTransportOptions): NormalizedOptions {
+export function normalizeOptions(options: TelegramTransportOptions): NormalizedDeliveryOptions {
   if (!options || typeof options !== 'object') {
     throw new Error('Опции транспорта должны быть объектом');
   }
