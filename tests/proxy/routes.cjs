@@ -21,6 +21,56 @@ function checkExit(result, expected) {
   assert.doesNotMatch(result.output, /fixture-token|fixture(%3A|:)secret|wrong-password/i);
 }
 
+const smokeSender = join(__dirname, '../../scripts/smoke-send.cjs');
+
+for (const mode of ['direct', 'proxy']) {
+  test(`smoke:${mode} sends one silent log on the selected route`, async (t) => {
+    const api = await startApi(t);
+    const proxy = await startConnect(t, api.port, 'http', false);
+    const result = await run(api, proxy.url, [smokeSender, mode], {
+      env: {
+        FIXTURE_API_HOST: '127.0.0.1',
+        NODE_USE_ENV_PROXY: '1',
+        HTTPS_PROXY: proxy.url,
+        NO_PROXY: '',
+        https_proxy: proxy.url,
+        no_proxy: '',
+      },
+    });
+    checkExit(result, 0);
+    assert.match(result.stdout, /: sent/);
+    assert.equal(proxy.connections, mode === 'proxy' ? 1 : 0);
+    assert.equal(api.requests.length, 1);
+    assert.equal(api.requests[0].method, 'sendMessage');
+    const message = JSON.parse(api.requests[0].body);
+    assert.equal(String(message.chat_id), '42');
+    assert.equal(message.message_thread_id, 7);
+    assert.equal(message.disable_notification, true);
+    assert.ok(message.text.includes(`pino-telegram smoke: ${mode}`));
+  });
+}
+
+test('smoke:proxy fails closed without a proxy or when CONNECT is rejected', async (t) => {
+  const api = await startApi(t);
+  const proxy = await startConnect(t, api.port, 'http');
+  for (const url of ['', proxy.url.replace(/user:[^@]+@/, '')]) {
+    checkExit(await run(api, url, [smokeSender, 'proxy']), 1);
+  }
+  assert.equal(proxy.connections, 1);
+  assert.equal(api.requests.length, 0);
+});
+
+test('smoke:direct reports a rejected Telegram send without retrying', async (t) => {
+  const api = await startApi(t, [403]);
+  const result = await run(api, '', [smokeSender, 'direct'], {
+    env: { FIXTURE_API_HOST: '127.0.0.1' },
+  });
+  checkExit(result, 1);
+  assert.match(result.stderr, /HTTP 403/);
+  assert.doesNotMatch(result.stdout, /: sent/);
+  assert.equal(api.requests.length, 1);
+});
+
 for (const [protocol, kind, auth, mode] of [
   ['http', 'text', true, 'worker'],
   ['https', 'document', true, 'direct'],
