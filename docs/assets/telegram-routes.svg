@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="152" viewBox="0 0 900 152" role="img" aria-labelledby="title description">
+  <title id="title">Pino → Telegram</title>
+  <desc id="description">A Pino warning reaches a Telegram chat either directly or through the configured proxy.</desc>
+  <rect x="1" y="1" width="898" height="150" rx="14" fill="#102532" stroke="#38505c"/>
+
+  <g id="log-record" transform="translate(32 40)">
+    <path d="M0 5h5v61H0z" fill="#60ddc2"/>
+    <text x="21" y="34" fill="#f3fafb" font-family="system-ui, sans-serif" font-size="41" font-weight="700">Pino</text>
+    <text x="22" y="68" fill="#b9d1da" font-family="Consolas, monospace" font-size="23">logger.warn()</text>
+  </g>
+
+  <g id="routes" fill="none" stroke="#60ddc2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M256 76h20c22 0 23-26 46-26h55m125 0h44c23 0 24 26 46 26h36"/>
+    <path d="M276 76c22 0 23 26 46 26h55m125 0h44c23 0 24-26 46-26" stroke-dasharray="6 7"/>
+    <path d="m619 68 9 8-9 8"/>
+    <circle cx="256" cy="76" r="5" fill="#60ddc2" stroke="none"/>
+  </g>
+  <g fill="#e1f7f2" font-family="Consolas, monospace" font-size="26" text-anchor="middle">
+    <text x="440" y="58">direct</text>
+    <text x="440" y="110">proxy</text>
+  </g>
+
+  <g id="chat" transform="translate(656 31)">
+    <path d="M14 1h181a12 12 0 0 1 12 12v64a12 12 0 0 1-12 12H29L8 102V89H14A12 12 0 0 1 2 77V13A12 12 0 0 1 14 1Z" fill="#173c4c" stroke="#527988"/>
+    <text x="22" y="41" fill="#f3fafb" font-family="system-ui, sans-serif" font-size="34" font-weight="700">Telegram</text>
+    <path d="m24 72 8-15 8 15z" fill="none" stroke="#ffd28a" stroke-width="2.5" stroke-linejoin="round"/>
+    <text x="49" y="73" fill="#ffd28a" font-family="Consolas, monospace" font-size="21">WARN</text>
+  </g>
+</svg>
