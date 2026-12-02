@@ -1,103 +1,27 @@
 # Pino Telegram transport
 
-[![npm version](https://img.shields.io/npm/v/pino-telegram-logger-transport?logo=npm)](https://www.npmjs.com/package/pino-telegram-logger-transport)
-[![npm downloads](https://img.shields.io/npm/dm/pino-telegram-logger-transport?logo=npm)](https://www.npmjs.com/package/pino-telegram-logger-transport)
-[![Node.js >=18](https://img.shields.io/node/v/pino-telegram-logger-transport)](https://www.npmjs.com/package/pino-telegram-logger-transport)
-[![License: MIT](https://img.shields.io/npm/l/pino-telegram-logger-transport)](https://www.npmjs.com/package/pino-telegram-logger-transport)
+[English](README.md) · [Быстрый старт](#быстрый-старт) · [Настройка прокси](docs/configuration.ru.md#поведение-клиента) · [Интеграции](#интеграция-с-фреймворками)
 
-Русская версия · [English version](README.md)
+Транспорт отправляет структурированные логи [Pino](https://github.com/pinojs/pino) в чаты и темы Telegram. Предупреждения и ошибки можно направлять в разные чаты, а к записи лога — прикладывать фото или документ.
 
-Транспорт для [Pino](https://github.com/pinojs/pino), пересылающий структурированные логи в Telegram Bot API с поддержкой медиа и адаптерами NestJS, Fastify и AWS Lambda. Поддерживаются личные чаты, супергруппы, темы и медиа-вложения.
+![Предупреждение Pino попадает в чат Telegram напрямую или через прокси.](docs/assets/telegram-routes.svg)
 
-## Что нового
-
-Последние изменения сосредоточены на трёх вещах: надёжность доставки, безопасное форматирование и снижение шума в Telegram.
-
-### Надёжность доставки и runtime
-
-- Поддержка Node.js 18 теперь соответствует реальному runtime-поведению, без прямой runtime-зависимости от `undici`.
-- Медленные запросы к Bot API ограничиваются через `requestTimeoutMs`, а timeout-ошибки можно повторно отправлять.
-- `logger.flush(callback)` теперь ждёт реальную доставку, включая retry и все части split-сообщений.
-- `maxQueueSize` и `overflowStrategy` ограничивают рост очереди в памяти, когда Telegram отвечает медленно.
-- `failOnInitError` добавляет fail-fast режим для production-окружений.
-
-### Безопасность форматирования и доставка длинных сообщений
-
-- `redactKeys` маскирует чувствительные данные в блоках `Context`, `Error` и `Extras`.
-- Невалидный `time` больше не ломает форматтер.
-- HTML-truncation стал безопасным для Telegram и больше не рвёт теги и entities.
-- `splitLongMessages` позволяет отправлять длинные текстовые логи несколькими частями, а не обрезать их целиком.
-- HTML-экранирование лучше соответствует ограничениям Telegram Bot API.
-
-### Маршрутизация, CLI и снижение шума
-
-- У каждого target теперь может быть свой `minLevel`, поэтому ошибки и предупреждения можно разводить по разным чатам.
-- Встроенные preset'ы `formatPreset: 'compact' | 'verbose'` позволяют быстро переключаться между коротким и подробным форматом.
-- `dedupWindowMs` подавляет повторяющиеся текстовые события в заданном временном окне.
-- `pino-telegram-cli check --probe-message` проверяет не только доступ к чату, но и реальные права на отправку.
-- `proxyUrl` направляет текст, фото и документы через HTTP(S)- или SOCKS5-прокси. В CLI тот же маршрут задаётся через `--proxy-url` или `TELEGRAM_PROXY_URL`.
-- `generate-config` скрывает токен бота, если не указан `--include-token`. Учётные данные прокси не включаются даже с этим флагом.
-- CI и prerelease-проверки теперь покрывают Node.js `18/20/24` и `pino@9/10`.
-
-### Пример production-конфигурации
-
-```typescript
-import pino from 'pino';
-
-const logger = pino({
-  transport: {
-    target: 'pino-telegram-logger-transport',
-    options: {
-      botToken: process.env.TELEGRAM_BOT_TOKEN!,
-      proxyUrl: process.env.TELEGRAM_PROXY_URL,
-      chatId: [
-        { chatId: process.env.TELEGRAM_ALERTS_CHAT_ID!, minLevel: 'error' },
-        { chatId: process.env.TELEGRAM_WARNINGS_CHAT_ID!, minLevel: 'warn' },
-      ],
-      requestTimeoutMs: 10_000,
-      maxQueueSize: 1_000,
-      overflowStrategy: 'dropOldest',
-      failOnInitError: true,
-      splitLongMessages: true,
-      formatPreset: 'compact',
-      dedupWindowMs: 30_000,
-    },
-  },
-});
-```
-
-## Основные возможности
-
-- Отправляй сообщения в несколько чатов и тем с сохранением порядка.
-- Маршрутизируй разные уровни логов по разным чатам через глобальный и per-target `minLevel`.
-- Соблюдай лимиты Telegram, управляя задержками и повторами доставки.
-- Ограничивай внутреннюю очередь доставки и выбирай стратегию переполнения.
-- Подавляй повторяющиеся текстовые события через `dedupWindowMs`.
-- Редактируй чувствительные ключи в `Context`, `Error` и `Extras`.
-- Разбивай длинные текстовые сообщения на несколько частей через `splitLongMessages`.
-- Используй встроенные preset'ы `compact` и `verbose` или свой форматтер.
-- Отправляй текст, фото или документы в рамках одного транспорта.
-- Переопределяй метод отправки функцией `send` в direct-stream режиме.
-- Проверяй токен и генерируй конфигурацию через встроенную CLI.
-
-## Требования
-
-- Node.js 18+
-- Node.js 20+ при использовании `pino@10`
-- Поддерживаемые сочетания:
-  - `pino@^9` на Node.js 18+
-  - `pino@^10` на Node.js 20+
-- Telegram-бот с правами записи в целевые чаты
+[![npm version](https://img.shields.io/npm/v/pino-telegram-logger-transport?style=flat-square&logo=npm)](https://www.npmjs.com/package/pino-telegram-logger-transport)
+[![npm downloads](https://img.shields.io/npm/dm/pino-telegram-logger-transport?style=flat-square)](https://www.npmjs.com/package/pino-telegram-logger-transport)
+[![Node.js >=18](https://img.shields.io/node/v/pino-telegram-logger-transport?style=flat-square)](https://www.npmjs.com/package/pino-telegram-logger-transport)
+[![License: MIT](https://img.shields.io/npm/l/pino-telegram-logger-transport?style=flat-square)](https://www.npmjs.com/package/pino-telegram-logger-transport)
 
 ## Установка
 
 ```bash
 npm install pino@^10 pino-telegram-logger-transport
-# или
-npm install pino@^9 pino-telegram-logger-transport
 ```
 
+Для Node.js 18 установите `pino@^9` вместо `pino@^10`. Pino 10 требует Node.js 20 или новее.
+
 ## Быстрый старт
+
+Задайте `TELEGRAM_BOT_TOKEN` и `TELEGRAM_CHAT_ID` в окружении приложения. Боту нужны права на отправку сообщений в этот чат.
 
 ```typescript
 import pino from 'pino';
@@ -107,29 +31,44 @@ const logger = pino({
     target: 'pino-telegram-logger-transport',
     options: {
       botToken: process.env.TELEGRAM_BOT_TOKEN!,
-      chatId: process.env.TELEGRAM_CHAT_ID,
-      threadId: process.env.TELEGRAM_THREAD_ID,
+      chatId: process.env.TELEGRAM_CHAT_ID!,
       minLevel: 'warn',
-      minDelayBetweenMessages: 200,
-      retryAttempts: 3,
     },
   },
 });
 
-logger.info({ context: { requestId: '42' } }, 'Привет, Telegram!');
+logger.warn({ context: { requestId: '42' } }, 'Очередь задач заполнена');
 ```
 
 ## Поведение по умолчанию
 
-Транспорт формирует HTML-сообщение вида:
+Фрагмент предупреждения в чате (время приведено для примера):
 
-```html
-ℹ️ INFO — <b>Message</b> <b>Time:</b> 2025-09-17T16:35:00.000Z
-<b>Context:</b>
-<pre>{"requestId":"42"}</pre>
-```
+> ⚠️ WARN — **Очередь задач заполнена**
+>
+> **Time:** 2025-09-17T16:35:00.000Z
+>
+> **Context:**
+>
+> `{ "requestId": "42" }`
 
-При наличии `err` добавляется блок **Error** с полями `message` и `stack`. Дополнительные свойства записи, кроме `level`, `time`, `msg`, `context`, `err`, попадают в секцию **Extras**.
+Если в записи есть `err`, транспорт добавит блок **Error** с сообщением и стеком. Остальные поля, например идентификатор процесса, попадут в **Extras**. Чтобы их скрыть, задайте `includeExtras: false`.
+
+**Проверяете из клона репозитория?** [Отправьте одно беззвучное тестовое сообщение](docs/examples.ru.md#проверка-отправки-с-прокси-и-без) командой `npm run smoke:direct` или `npm run smoke:proxy`.
+
+## Основные возможности
+
+| Задача               | Как настроить                                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Развести оповещения  | Задайте общий `minLevel` или отдельный порог для чата или темы. Для HTTP(S) CONNECT или SOCKS5 укажите `proxyUrl`.                   |
+| Ограничить очередь   | Транспорт сохраняет порядок доставки. Задайте предел очереди через `maxQueueSize`, а время одной попытки — через `requestTimeoutMs`. |
+| Сохранить читаемость | Скройте чувствительные поля с `redactKeys`, подавите повторы с `dedupWindowMs` или разделите длинный текст с `splitLongMessages`.    |
+| Изменить формат      | Выберите `compact` или `verbose`, прикрепите медиа или задайте свой форматтер при прямом создании транспорта.                        |
+
+## Требования
+
+- **Pino 9:** Node.js 18+ · **Pino 10:** Node.js 20+.
+- Бот Telegram с правом отправки сообщений в каждый целевой чат.
 
 ## Повторы отправки
 
@@ -246,6 +185,68 @@ export const handler = async (event: unknown) => {
 };
 ```
 
+## Что нового
+
+<details>
+<summary>Что изменилось в транспорте и как настроить его для продакшена</summary>
+
+Последние изменения сосредоточены на трёх вещах: надёжность доставки, безопасное форматирование и снижение шума в Telegram.
+
+### Надёжность доставки и runtime
+
+- Поддержка Node.js 18 теперь соответствует реальному runtime-поведению, без прямой runtime-зависимости от `undici`.
+- Медленные запросы к Bot API ограничиваются через `requestTimeoutMs`, а timeout-ошибки можно повторно отправлять.
+- `logger.flush(callback)` теперь ждёт реальную доставку, включая retry и все части split-сообщений.
+- `maxQueueSize` и `overflowStrategy` ограничивают рост очереди в памяти, когда Telegram отвечает медленно.
+- `failOnInitError` добавляет fail-fast режим для production-окружений.
+
+### Безопасность форматирования и доставка длинных сообщений
+
+- `redactKeys` маскирует чувствительные данные в блоках `Context`, `Error` и `Extras`.
+- Невалидный `time` больше не ломает форматтер.
+- HTML-truncation стал безопасным для Telegram и больше не рвёт теги и entities.
+- `splitLongMessages` позволяет отправлять длинные текстовые логи несколькими частями, а не обрезать их целиком.
+- HTML-экранирование лучше соответствует ограничениям Telegram Bot API.
+
+### Маршрутизация, CLI и снижение шума
+
+- У каждого target теперь может быть свой `minLevel`, поэтому ошибки и предупреждения можно разводить по разным чатам.
+- Встроенные preset'ы `formatPreset: 'compact' | 'verbose'` позволяют быстро переключаться между коротким и подробным форматом.
+- `dedupWindowMs` подавляет повторяющиеся текстовые события в заданном временном окне.
+- `pino-telegram-cli check --probe-message` проверяет не только доступ к чату, но и реальные права на отправку.
+- `proxyUrl` направляет текст, фото и документы через HTTP(S)- или SOCKS5-прокси. В CLI тот же маршрут задаётся через `--proxy-url` или `TELEGRAM_PROXY_URL`.
+- `generate-config` скрывает токен бота, если не указан `--include-token`. Учётные данные прокси не включаются даже с этим флагом.
+- CI и prerelease-проверки теперь покрывают Node.js `18/20/24` и `pino@9/10`.
+
+### Пример production-конфигурации
+
+```typescript
+import pino from 'pino';
+
+const logger = pino({
+  transport: {
+    target: 'pino-telegram-logger-transport',
+    options: {
+      botToken: process.env.TELEGRAM_BOT_TOKEN!,
+      proxyUrl: process.env.TELEGRAM_PROXY_URL,
+      chatId: [
+        { chatId: process.env.TELEGRAM_ALERTS_CHAT_ID!, minLevel: 'error' },
+        { chatId: process.env.TELEGRAM_WARNINGS_CHAT_ID!, minLevel: 'warn' },
+      ],
+      requestTimeoutMs: 10_000,
+      maxQueueSize: 1_000,
+      overflowStrategy: 'dropOldest',
+      failOnInitError: true,
+      splitLongMessages: true,
+      formatPreset: 'compact',
+      dedupWindowMs: 30_000,
+    },
+  },
+});
+```
+
+</details>
+
 ## Документация
 
 - [Установка](docs/install.ru.md)
@@ -254,7 +255,7 @@ export const handler = async (event: unknown) => {
 - [Примеры](docs/examples.ru.md)
 - [FAQ](docs/faq.ru.md)
 - [CLI](docs/cli.ru.md)
-- [Сообщить о баге или предложить улучшение](https://github.com/ProydakD/pino-telegram-transport/issues)
+- [Сообщить о баге или предложить улучшение](https://github.com/ProydakD/Pino-Telegram-transport/issues)
 
 ## Лицензия
 
