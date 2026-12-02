@@ -1,6 +1,20 @@
-﻿# Examples
+# Examples
 
 English version · [Русская версия](examples.ru.md)
+
+## Smoke-test delivery with or without a proxy
+
+After `npm ci`, run either command from the repository root. Set `TELEGRAM_BOT_TOKEN`
+and `TELEGRAM_CHAT_ID` for a test chat in the environment or a local `.env`.
+Optionally set `TELEGRAM_THREAD_ID` for a forum topic.
+
+- `npm run smoke:direct` sends directly, even when `TELEGRAM_PROXY_URL` is set.
+- `npm run smoke:proxy` requires a [proxy URL](configuration.en.md#client-behaviour)
+  in `TELEGRAM_PROXY_URL`. A missing URL or proxy failure never falls back to a direct connection.
+
+Each command builds the current transport and sends **one real, silent message** labeled
+`direct` or `proxy`. The message stays in the chat. Exit code 0 means the Bot API
+acknowledged the send; failures exit non-zero.
 
 ## Basic stream with multiple chats
 
