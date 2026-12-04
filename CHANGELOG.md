@@ -2,6 +2,37 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.1.0](https://github.com/ProydakD/pino-telegram-transport/compare/v2.0.1...v2.1.0) (2026-12-02)
+
+
+### Features
+
+* **cli:** поддержать прокси в проверке и генерации настроек ([b4493cf](https://github.com/ProydakD/pino-telegram-transport/commit/b4493cfd9cf0f9cdacc3f0fd771bea680586aa9a))
+* **transport:** добавить доставку через HTTP(S)- и SOCKS5-прокси ([87ace1b](https://github.com/ProydakD/pino-telegram-transport/commit/87ace1be43981d2508a79fddfbd54dbbc5b7fde9))
+
+
+### Bug Fixes
+
+* **proxy:** делить остаток дедлайна между адресами SOCKS5 ([7399b06](https://github.com/ProydakD/pino-telegram-transport/commit/7399b06962e15ea27443ceb1179b4cf9f83f1d49))
+* **proxy:** исправить выбор IP и повторы CONNECT ([2567ab6](https://github.com/ProydakD/pino-telegram-transport/commit/2567ab6ceb4cce47ed14cb4739ac113cac4843a6))
+* **proxy:** исправить HTTPS-запросы и выбор адреса прокси ([a100f2c](https://github.com/ProydakD/pino-telegram-transport/commit/a100f2c94c96f3a7582565c1dd41df504f3da461))
+* **proxy:** не повторять отказ TLS из-за слабого ключа ([9f38ea0](https://github.com/ProydakD/pino-telegram-transport/commit/9f38ea092db91669f475dac8fbcb4dda08c08472))
+* **proxy:** нормализовать адрес сервера SOCKS5 до подключения ([4e519fd](https://github.com/ProydakD/pino-telegram-transport/commit/4e519fd569f39e5f6d2fd191259d9e3c6b4a1646))
+* **proxy:** ограничить ожидание отдельного адреса SOCKS5 ([fbbf388](https://github.com/ProydakD/pino-telegram-transport/commit/fbbf388702a4607d230d27e65ca8a6412c162cdd))
+* **proxy:** отделить порог Retry-After от backoff ([c892e7d](https://github.com/ProydakD/pino-telegram-transport/commit/c892e7d2b3b5aa194d7988b32d02a9869db01d29))
+* **proxy:** отклонять непередаваемые учётные данные ([3c6f5fd](https://github.com/ProydakD/pino-telegram-transport/commit/3c6f5fd3d1a4c394f8a5c02493acb51661d5bd98))
+* **proxy:** соблюдать дедлайн SOCKS5 и переиспользовать туннели ([229efd3](https://github.com/ProydakD/pino-telegram-transport/commit/229efd3636baa8508551489837e794275d11e2af))
+* **proxy:** учесть таймаут DNS и скрыть секреты в ошибках ([49fcebd](https://github.com/ProydakD/pino-telegram-transport/commit/49fcebdd646488261c001ab375c9edd5bdc221ce))
+* **proxy:** читать заголовки CONNECT на ранних Node 18 ([d9925bf](https://github.com/ProydakD/pino-telegram-transport/commit/d9925bfc6cbc93664a87fd8e37d7943747b7ab5c))
+* **transport:** восстановить маршрут приложения через fetch ([2b06b8a](https://github.com/ProydakD/pino-telegram-transport/commit/2b06b8aecc138a3edc0e8e456db1a259bec1dfe8))
+* **transport:** исправить запросы на ранней Node.js 18 ([c098fcc](https://github.com/ProydakD/pino-telegram-transport/commit/c098fcc275f16d9367ad2f6007b7ac837fd200d0))
+* **transport:** обойти утечку fetch на Node 18.13–18.16 ([ea8ebf3](https://github.com/ProydakD/pino-telegram-transport/commit/ea8ebf3b15986ec306f481b1ddc66ac812382a4b))
+* **transport:** отменять бесполезные повторы доставки ([14dbfc9](https://github.com/ProydakD/pino-telegram-transport/commit/14dbfc9894e462b0b7d75c5e54675366c9e887db))
+* **transport:** отправлять вложения на Node 18 без лишних повторов ([ca0d163](https://github.com/ProydakD/pino-telegram-transport/commit/ca0d163564435d3ad3b890564c0a4223f212a0d5))
+* **transport:** сохранять HTTP-статус нечитаемого ответа ([b5a7906](https://github.com/ProydakD/pino-telegram-transport/commit/b5a79061d646fb3511cd8ee268d21b68befef637))
+* **types:** сохранить импорт пакета с target ES5 ([693dde7](https://github.com/ProydakD/pino-telegram-transport/commit/693dde745bf33be3331eaef87d84f470e87a23e9))
+* **types:** сохранить совместимый вход форматтера ([f3fae89](https://github.com/ProydakD/pino-telegram-transport/commit/f3fae89c463529e5df6e1e6550128742e8b88fb6))
+
 ### [2.0.1](https://github.com/ProydakD/pino-telegram-transport/compare/v2.0.0...v2.0.1) (2026-03-10)
 
 ## [2.0.0](https://github.com/ProydakD/pino-telegram-transport/compare/v1.7.3...v2.0.0) (2026-03-10)
