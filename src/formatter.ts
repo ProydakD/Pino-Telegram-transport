@@ -268,7 +268,7 @@ function extractExtras(
   }
 
   const entries = Object.entries(log).filter(([key, value]) => {
-    if (RESERVED_FIELDS.has(key)) {
+    if (RESERVED_FIELDS.has(key) || options.contextKeys.includes(key)) {
       return false;
     }
     return value !== undefined;

@@ -22,3 +22,12 @@ it.each(['compact', 'verbose'] as const)('renders falsy context in %s', async (f
     expect(text).toContain(String(context));
   }
 });
+
+it('does not duplicate context aliases or implicitly re-enable context', async () => {
+  const logs = [{ level: 30, ctx: 'MARKER' }];
+  expect((await capture({}, logs)).text.match(/MARKER/g)).toHaveLength(1);
+  expect((await capture({ includeContext: false }, logs)).text).not.toContain('MARKER');
+  expect((await capture({ includeContext: false, extraKeys: ['ctx'] }, logs)).text).toContain(
+    'MARKER',
+  );
+});
