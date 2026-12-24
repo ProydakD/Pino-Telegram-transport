@@ -22,3 +22,13 @@ it('rejects a non-finite attempt budget', () => {
   for (const retryAttempts of [NaN, Infinity, -Infinity])
     expect(() => normalizeOptions({ ...base, retryAttempts })).toThrow('retryAttempts');
 });
+
+it.each([
+  'retryInitialDelay',
+  'retryMaxDelay',
+  'retryBackoffFactor',
+  'minDelayBetweenMessages',
+] as const)('rejects invalid %s', (key) => {
+  for (const value of [NaN, Infinity])
+    expect(() => normalizeOptions({ ...base, [key]: value })).toThrow(key);
+});

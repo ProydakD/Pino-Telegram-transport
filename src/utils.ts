@@ -101,12 +101,19 @@ export function normalizeOptions(options: TelegramTransportOptions): NormalizedD
   }
   const minLevel = resolveMinLevel(options.minLevel);
 
+  for (const name of [
+    'retryAttempts',
+    'retryInitialDelay',
+    'retryMaxDelay',
+    'retryBackoffFactor',
+    'minDelayBetweenMessages',
+  ] as const) {
+    if (options[name] != null && !Number.isFinite(options[name]))
+      throw new Error(name + ' должен быть конечным числом');
+  }
   const retryAttempts = Math.max(1, Math.floor(options.retryAttempts ?? DEFAULT_RETRY_ATTEMPTS));
-  if (
-    !Number.isSafeInteger(retryAttempts) ||
-    (options.retryAttempts != null && !Number.isFinite(options.retryAttempts))
-  )
-    throw new Error('retryAttempts должен быть конечным числом в безопасном диапазоне');
+  if (!Number.isSafeInteger(retryAttempts))
+    throw new Error('retryAttempts вне безопасного диапазона');
   const retryInitialDelay = Math.max(0, options.retryInitialDelay ?? DEFAULT_RETRY_INITIAL_DELAY);
   const retryBackoffFactor = Math.max(1, options.retryBackoffFactor ?? DEFAULT_RETRY_BACKOFF);
   const retryMaxDelay = Math.max(
@@ -136,7 +143,7 @@ export function normalizeOptions(options: TelegramTransportOptions): NormalizedD
     maxMessageLength,
     splitLongMessages: options.splitLongMessages ?? false,
     dedupWindowMs,
-    minDelayBetweenMessages: options.minDelayBetweenMessages ?? DEFAULT_MIN_DELAY,
+    minDelayBetweenMessages: Math.max(0, options.minDelayBetweenMessages ?? DEFAULT_MIN_DELAY),
     minLevel,
     maxQueueSize,
     overflowStrategy,
