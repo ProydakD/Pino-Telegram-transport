@@ -94,6 +94,10 @@ export function normalizeOptions(options: TelegramTransportOptions): NormalizedD
       ? [options.contextKeys]
       : DEFAULT_CONTEXT_KEYS;
 
+  const maxMessageLength = options.maxMessageLength ?? DEFAULT_MAX_LENGTH;
+  if (!Number.isSafeInteger(maxMessageLength) || maxMessageLength < 1) {
+    throw new Error('maxMessageLength должен быть положительным целым числом');
+  }
   const minLevel = resolveMinLevel(options.minLevel);
 
   const retryAttempts = Math.max(1, Math.floor(options.retryAttempts ?? DEFAULT_RETRY_ATTEMPTS));
@@ -122,7 +126,7 @@ export function normalizeOptions(options: TelegramTransportOptions): NormalizedD
     includeExtras: options.includeExtras ?? DEFAULT_INCLUDE_EXTRAS,
     extraKeys: options.extraKeys,
     redactKeys,
-    maxMessageLength: options.maxMessageLength ?? DEFAULT_MAX_LENGTH,
+    maxMessageLength,
     splitLongMessages: options.splitLongMessages ?? false,
     dedupWindowMs,
     minDelayBetweenMessages: options.minDelayBetweenMessages ?? DEFAULT_MIN_DELAY,
