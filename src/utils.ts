@@ -13,6 +13,7 @@ import { parseProxyUrl, ProxyConfigurationError } from './telegram-http';
 
 const TELEGRAM_BASE_URL = 'https://api.telegram.org';
 const DEFAULT_CONTEXT_KEYS = ['context', 'ctx'];
+export const MAX_CAPTION_LENGTH = 1024;
 const DEFAULT_MAX_LENGTH = 4096;
 const DEFAULT_MIN_DELAY = 100;
 const DEFAULT_HEADINGS = Object.freeze({

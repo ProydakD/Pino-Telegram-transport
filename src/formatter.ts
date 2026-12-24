@@ -1,5 +1,6 @@
 import {
   escapeHtml,
+  MAX_CAPTION_LENGTH,
   formatTimestamp,
   redactSensitiveData,
   REDACTED_VALUE,
@@ -52,7 +53,7 @@ export async function buildMessage(
     const source = typeof result.extra?.caption === 'string' ? result.extra.caption : result.text;
     const mode = resolveMessageParseMode(result.extra, options.parseMode);
     const truncate = mode === 'HTML' ? truncateHtml : truncateText;
-    const { text } = truncate(source, Math.min(options.maxMessageLength, 1024));
+    const { text } = truncate(source, Math.min(options.maxMessageLength, MAX_CAPTION_LENGTH));
     return { ...result, text, extra: { ...result.extra, caption: text } };
   }
   return ensureMaxLength(

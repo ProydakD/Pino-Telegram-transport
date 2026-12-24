@@ -6,7 +6,7 @@ import {
   TelegramInputFile,
 } from './types';
 import { normalizeBinaryFile } from './media';
-import { truncateHtml } from './utils';
+import { MAX_CAPTION_LENGTH, truncateHtml } from './utils';
 
 export interface MediaFormatterOptions {
   /** Ключ, указывающий тип сообщения (text/photo/document). */
@@ -31,7 +31,6 @@ const DEFAULT_BUFFER_KEY = 'mediaBuffer';
 const DEFAULT_FILENAME_KEY = 'mediaFilename';
 const DEFAULT_CONTENT_TYPE_KEY = 'mediaContentType';
 const DEFAULT_CAPTION_KEY = 'caption';
-const DEFAULT_CAPTION_LIMIT = 1024;
 
 type BuiltInMessageBuilder = (
   input: FormatMessageInput,
@@ -73,7 +72,10 @@ function createStructuredFormatter(
   const filenameKey = options.filenameKey ?? DEFAULT_FILENAME_KEY;
   const contentTypeKey = options.contentTypeKey ?? DEFAULT_CONTENT_TYPE_KEY;
   const captionKey = options.captionKey ?? DEFAULT_CAPTION_KEY;
-  const captionLimit = options.captionMaxLength ?? DEFAULT_CAPTION_LIMIT;
+  const limit = options.captionMaxLength ?? MAX_CAPTION_LENGTH;
+  if (!Number.isSafeInteger(limit) || limit < 0)
+    throw new Error('captionMaxLength должен быть неотрицательным целым числом');
+  const captionLimit = Math.min(limit, MAX_CAPTION_LENGTH);
 
   return (input) => {
     const record = input.log as Record<string, unknown>;
