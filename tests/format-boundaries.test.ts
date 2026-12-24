@@ -155,6 +155,35 @@ it.each(['compact', 'verbose'] as const)('can omit the error stack in %s', async
   expect(text).not.toContain('stack');
 });
 
+it.each([
+  ['compact', 140],
+  ['verbose', 180],
+] as const)(
+  'does not reintroduce a disabled stack when redacting in %s',
+  async (formatPreset, maxMessageLength) => {
+    const logs = [
+      { level: 50, msg: 'fail', err: { message: 'offline', stack: 'TRACE' }, job: 'JOB-42' },
+    ];
+    const options = {
+      formatPreset,
+      includeTimestamp: false,
+      includeErrorStack: false,
+      maxMessageLength,
+    };
+    const plain = await capture(options, logs);
+    const masked = await capture({ ...options, redactKeys: ['stack'] }, logs);
+    expect(masked.text).toBe(plain.text);
+    expect(masked.text).not.toMatch(/stack|TRACE|REDACTED/);
+    expect(masked.text).toContain('offline');
+    expect(masked.text).toContain('JOB-42');
+
+    const enabled = await capture({ formatPreset, redactKeys: ['stack'] }, logs);
+    expect(enabled.text).toContain('stack');
+    expect(enabled.text).toContain('[REDACTED]');
+    expect(enabled.text).not.toContain('TRACE');
+  },
+);
+
 it('omits an empty error when only a hidden stack exists', async () => {
   const { text } = await capture({ includeErrorStack: false }, [
     { level: 50, err: { stack: 'TRACE' } },
