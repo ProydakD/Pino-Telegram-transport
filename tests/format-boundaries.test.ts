@@ -63,3 +63,8 @@ it('handles scalar messages without dumping objects', async () => {
   expect(text).toContain('<b>false</b>');
   expect(text).not.toContain('MARKER');
 });
+
+it('distinguishes level zero from a missing level', async () => {
+  expect((await capture({}, [{ level: 0 }])).text).toContain('LEVEL 0');
+  expect((await capture({}, [{}])).text).toContain('INFO');
+});

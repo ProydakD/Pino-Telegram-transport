@@ -149,7 +149,7 @@ export function buildCompactMessage(
  * @returns Название уровня в верхнем регистре.
  */
 function resolveLevel(level?: number): string {
-  if (!level) {
+  if (typeof level !== 'number' || !Number.isFinite(level)) {
     return 'INFO';
   }
   return LEVEL_LABELS[level] ?? `LEVEL ${level}`;
