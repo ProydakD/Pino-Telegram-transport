@@ -74,11 +74,11 @@ export async function buildMessage(
     }
 
     const mode = resolveMessageParseMode(fields, options.parseMode);
-    const text = truncateCaption(source, options.maxMessageLength, mode);
-    fields.caption = text;
+    const limited = truncateCaption(source, options.maxMessageLength, mode);
+    Object.assign(fields, limited);
     // После усечения разметки исходные координаты нельзя переносить на новую подпись.
-    if (text !== source) delete fields.caption_entities;
-    return { method, text, extra: fields };
+    if (limited.caption !== source) delete fields.caption_entities;
+    return { method, text: limited.caption, extra: fields };
   }
   return ensureMaxLength(
     result,

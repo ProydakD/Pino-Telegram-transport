@@ -138,6 +138,7 @@ Automatic Extras also excludes `contextKeys`, even with `includeContext: false`.
 
 - For `sendPhoto` and `sendDocument`, the transport truncates captions to the smaller of 1024 and `maxMessageLength` without splitting. The factory also applies `captionMaxLength` (0–1024, larger values are capped). Explicit `extra.caption` wins over text. Generated captions omit the file URL and byte fields.
 - Omitting `extra.parse_mode` inherits the global `parseMode`. Explicitly setting `parse_mode: undefined` disables markup for both truncation and delivery.
+- If a truncated caption still contains special characters for its Markdown or MarkdownV2 mode, the transport omits `parse_mode`. Markup markers appear as plain text. Captions that fit keep their formatting.
 - An `extra.caption_entities` array without an explicit mode overrides the global `parseMode`. File uploads also accept a JSON-encoded array. Supply offsets in the original caption: the transport clips ranges to the retained text, excluding the ellipsis, and drops ranges beyond the cut. The built-in client adjusts offsets for single CR or LF becoming CRLF in multipart, but not for JSON requests or a custom `send`.
 - Length counts UTF-16 units including markup. Non-HTML splitting keeps surrogate pairs intact even at width 1, but may split multi-code-point emoji. When an HTML tag and its contents or an entity cannot fit, the remainder may be truncated. Markdown balancing is not checked.
 - Maximum document size depends on the bot account (up to 50 MB for standard bots).

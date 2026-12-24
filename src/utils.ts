@@ -32,6 +32,8 @@ const DEFAULT_MAX_QUEUE_SIZE = 1000;
 const DEFAULT_OVERFLOW_STRATEGY: TelegramQueueOverflowStrategy = 'dropOldest';
 const DEFAULT_DEDUP_WINDOW_MS = 0;
 const TRUNCATION_SUFFIX = '...';
+const MARKDOWN_SPECIAL = /[\\_*[`]/;
+const MARKDOWN_V2_SPECIAL = /[\\_*[\]()~`>#+=|{}.!-]/;
 const HTML_VOID_TAGS = new Set(['br']);
 const HTML_ENTITY_PATTERN = /^&(?:#\d+|#x[\da-f]+|[a-z][a-z0-9]+);$/i;
 const DEFAULT_REDACT_KEYS = Object.freeze([
@@ -429,11 +431,21 @@ export function truncateCaption(
   text: string,
   maxLength: number,
   parseMode: NormalizedOptions['parseMode'] | undefined,
-): string {
+): { caption: string; parse_mode?: undefined } {
   const limit = Math.min(maxLength, MAX_CAPTION_LENGTH);
-  if (parseMode === 'HTML') return truncateHtml(text, limit).text;
-  // В MarkdownV2 обычные точки требуют экранирования.
-  return truncateText(text, limit, parseMode === 'MarkdownV2' ? '…' : TRUNCATION_SUFFIX).text;
+  if (parseMode === 'HTML') return { caption: truncateHtml(text, limit).text };
+
+  const suffix = parseMode === 'MarkdownV2' ? '…' : TRUNCATION_SUFFIX;
+  const { text: caption, truncated } = truncateText(text, limit, suffix);
+  // Срез мог оборвать разметку или экранирование. Без спецсимволов режим безопасен.
+  if (
+    truncated &&
+    ((parseMode === 'Markdown' && MARKDOWN_SPECIAL.test(caption)) ||
+      (parseMode === 'MarkdownV2' && MARKDOWN_V2_SPECIAL.test(caption)))
+  ) {
+    return { caption, parse_mode: undefined };
+  }
+  return { caption };
 }
 
 export function isCaptionRange(entity: unknown): entity is { offset: number; length: number } {

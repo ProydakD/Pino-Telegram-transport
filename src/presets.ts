@@ -104,11 +104,11 @@ function createStructuredFormatter(
       if (!media) return base;
       source = base.text;
     }
-    const caption = truncateCaption(source, limit, input.options.parseMode);
+    const limited = truncateCaption(source, limit, input.options.parseMode);
     return {
-      text: caption,
+      text: limited.caption,
       method: photo ? 'sendPhoto' : 'sendDocument',
-      extra: { [messageType]: media, caption },
+      extra: { [messageType]: media, ...limited },
     };
   };
 }

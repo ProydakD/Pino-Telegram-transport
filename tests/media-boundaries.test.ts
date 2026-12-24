@@ -129,7 +129,7 @@ it('caps document entities at the media limit and skips ranges inside a surrogat
 
 async function requestBody(
   formatMessage: TelegramTransportOptions['formatMessage'],
-  maxMessageLength: number,
+  maxMessageLength?: number,
 ) {
   const post = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"ok":true}'));
   try {
@@ -272,6 +272,61 @@ it.each([
       });
       expect(sent).toMatchObject([{ caption: expected, parse_mode: undefined }]);
     }
+  },
+);
+
+it.each(['sendPhoto', 'sendDocument'] as const)(
+  'sends a cut MarkdownV2 span as plain text but keeps an intact %s caption formatted',
+  async (method) => {
+    const field = method === 'sendPhoto' ? 'photo' : 'document';
+    const upload = async (caption: string, limit?: number) => {
+      const body = await requestBody(
+        () => ({
+          method,
+          text: 'unused',
+          extra: { [field]: Buffer.from('file'), parse_mode: 'MarkdownV2', caption },
+        }),
+        limit,
+      );
+      return body.formData();
+    };
+
+    const short = await upload('*Report failed*', 9);
+    expect(short.get('caption')).toBe('*Report …');
+    expect(short.has('parse_mode')).toBe(false);
+    const capped = await upload('*' + 'a'.repeat(1023) + '*');
+    expect(capped.get('caption')).toBe('*' + 'a'.repeat(1022) + '…');
+    expect(capped.has('parse_mode')).toBe(false);
+    const full = await upload('*Report failed*', 40);
+    expect(full.get('caption')).toBe('*Report failed*');
+    expect(full.get('parse_mode')).toBe('MarkdownV2');
+  },
+);
+
+it('omits parse_mode in JSON when the cut ends on a MarkdownV2 escape', async () => {
+  const body = await requestBody(
+    () => ({
+      method: 'sendPhoto',
+      text: 'OK\\! next',
+      extra: { photo: 'id', parse_mode: 'MarkdownV2' },
+    }),
+    4,
+  );
+  const payload = await body.json();
+  expect(payload).toMatchObject({ caption: 'OK\\…' });
+  expect(payload).not.toHaveProperty('parse_mode');
+});
+
+it.each(['Markdown', 'MarkdownV2'] as const)(
+  'disables inherited %s for markup cut by the media preset',
+  async (parseMode) => {
+    const { sent } = await capture(
+      { parseMode, formatMessage: createMediaFormatter({ captionMaxLength: 9 }) },
+      [{ messageType: 'document', mediaUrl: 'id', caption: '*Report failed*' }],
+    );
+    expect(sent).toMatchObject([
+      { caption: parseMode === 'MarkdownV2' ? '*Report …' : '*Repor...', parse_mode: undefined },
+    ]);
   },
 );
 
