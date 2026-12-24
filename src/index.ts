@@ -164,22 +164,18 @@ export default function telegramTransport(options: TelegramTransportOptions) {
     await queue.onIdle();
   }
 
-  function extractLines(flushRemainder: boolean): string[] {
-    const lines: string[] = [];
-    let newlineIndex = pendingText.indexOf('\n');
-
-    while (newlineIndex >= 0) {
-      lines.push(trimTrailingCarriageReturn(pendingText.slice(0, newlineIndex)));
-      pendingText = pendingText.slice(newlineIndex + 1);
-      newlineIndex = pendingText.indexOf('\n');
+  function* extractLines(flushRemainder: boolean): Generator<string> {
+    let newline: number;
+    while ((newline = pendingText.indexOf('\n')) >= 0) {
+      const line = pendingText.slice(0, newline);
+      pendingText = pendingText.slice(newline + 1);
+      yield trimTrailingCarriageReturn(line);
     }
-
-    if (flushRemainder && pendingText.length > 0) {
-      lines.push(trimTrailingCarriageReturn(pendingText));
+    if (flushRemainder && pendingText) {
+      const tail = pendingText;
       pendingText = '';
+      yield trimTrailingCarriageReturn(tail);
     }
-
-    return lines;
   }
 
   async function waitForTransportIdle(): Promise<void> {
