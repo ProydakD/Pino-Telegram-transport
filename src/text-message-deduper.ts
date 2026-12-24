@@ -13,6 +13,7 @@ interface TextMessageDeduperOptions {
 export class TextMessageDeduper {
   private readonly windowMs: number;
   private readonly now: () => number;
+  private lastTime = -Infinity;
   private readonly deliveredAtByKey = new Map<string, number>();
 
   constructor(options: TextMessageDeduperOptions = {}) {
@@ -43,14 +44,17 @@ export class TextMessageDeduper {
 
     const currentTime = this.now();
     this.pruneExpiredEntries(currentTime);
+    this.deliveredAtByKey.delete(key);
     this.deliveredAtByKey.set(key, currentTime);
   }
 
   private pruneExpiredEntries(currentTime: number): void {
-    for (const [key, deliveredAt] of this.deliveredAtByKey.entries()) {
-      if (currentTime - deliveredAt >= this.windowMs) {
-        this.deliveredAtByKey.delete(key);
-      }
+    // Порядок вставки совпадает с временем доставки до обратного скачка часов.
+    if (currentTime < this.lastTime) this.deliveredAtByKey.clear();
+    this.lastTime = currentTime;
+    for (const [key, deliveredAt] of this.deliveredAtByKey) {
+      if (currentTime - deliveredAt < this.windowMs) break;
+      this.deliveredAtByKey.delete(key);
     }
   }
 }
