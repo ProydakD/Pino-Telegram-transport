@@ -19,11 +19,11 @@ export class RateLimiter {
    * @param signal Сигнал закрытия транспорта.
    */
   async wait(key: string, minDelay: number, signal: AbortSignal): Promise<void> {
-    const current = this.now();
-    const last = this.lastExecution.get(key) ?? 0;
-    const elapsed = current - last;
-    if (elapsed < minDelay) {
-      await waitForDelay(minDelay - elapsed, signal);
+    signal.throwIfAborted();
+    const last = this.lastExecution.get(key);
+    if (last !== undefined) {
+      const elapsed = Math.max(0, this.now() - last);
+      if (elapsed < minDelay) await waitForDelay(minDelay - elapsed, signal);
     }
     this.lastExecution.set(key, this.now());
   }
