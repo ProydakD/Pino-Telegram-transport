@@ -235,7 +235,8 @@ export default function telegramTransport(options: TelegramTransportOptions) {
         continue;
       }
 
-      const dedupKey = createTextMessageDedupKey(log, target, requests);
+      const dedupKey =
+        normalized.dedupWindowMs > 0 ? createTextMessageDedupKey(log, target, requests) : undefined;
       if (deduper.shouldSuppress(dedupKey)) {
         continue;
       }
