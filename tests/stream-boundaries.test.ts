@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import telegramTransport from '../src';
 import { capture } from './capture';
 it('honours silent even for logs without level', async () => {
   const logs = [{ msg: 'missing' }, { level: 60 }];
@@ -91,4 +92,38 @@ it('drains a multi-line block write in order', async () => {
   );
   expect(errors).toEqual([]);
   expect(sent.map((p) => ('text' in p ? p.text : null))).toEqual(logs.map((l) => l.msg));
+});
+
+it('notifies concurrent flushes once after buffered writes', async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => {
+    release = r;
+  });
+  const events: string[] = [];
+  const stream = telegramTransport({
+    botToken: '0:fixture',
+    chatId: 7,
+    minDelayBetweenMessages: 0,
+    send: async () => {
+      await gate;
+      events.push('sent');
+    },
+  });
+  stream.write('{}\n');
+  stream.write('{}\n');
+  const waits = ['a', 'b'].map(
+    (id) =>
+      new Promise<void>((r) =>
+        stream.flush(() => {
+          events.push(id);
+          r();
+        }),
+      ),
+  );
+  await new Promise<void>((r) => setImmediate(r));
+  expect(events).toEqual([]);
+  release();
+  await Promise.all(waits);
+  stream.end();
+  expect(events).toEqual(['sent', 'sent', 'a', 'b']);
 });
