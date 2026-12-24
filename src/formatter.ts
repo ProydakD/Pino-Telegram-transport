@@ -85,25 +85,7 @@ export function buildDefaultMessage(
   if (options.includeTimestamp !== false)
     parts.push(`<b>${escapeHtml(headings.time)}:</b> ${escapeHtml(formatTimestamp(log.time))}`);
 
-  const context = extractContext(log, options);
-  if (context !== undefined && context !== null) {
-    parts.push(
-      formatContextBlock(headings.context, redactSensitiveData(context, options.redactKeys)),
-    );
-  }
-
-  const error = extractError(log, options);
-  if (error) {
-    parts.push(formatContextBlock(headings.error, error));
-  }
-
-  const extras = extractExtras(log, options);
-  if (extras) {
-    parts.push(
-      formatContextBlock(headings.extras, redactSensitiveData(extras, options.redactKeys)),
-    );
-  }
-
+  appendLogSections(parts, log, options, formatContextBlock);
   const textContent = parts.join('\n');
   return { text: textContent, extra: {} };
 }
@@ -123,33 +105,29 @@ export function buildCompactMessage(
   const levelLabel = resolveLevel(log.level);
   const levelIcon = LEVEL_ICONS[levelLabel] ?? '';
   const message = sanitizeMessage(log.msg);
-  const headings = options.headings;
-
   const timestamp =
     options.includeTimestamp === false ? '' : ` ${escapeHtml(formatTimestamp(log.time))}`;
   const header = `${levelIcon ? `${levelIcon} ` : ''}${levelLabel}${timestamp} ${message}`;
   const parts: string[] = [header];
 
-  const context = extractContext(log, options);
-  if (context !== undefined && context !== null) {
-    parts.push(
-      formatCompactBlock(headings.context, redactSensitiveData(context, options.redactKeys)),
-    );
-  }
-
-  const error = extractError(log, options);
-  if (error) {
-    parts.push(formatCompactBlock(headings.error, error));
-  }
-
-  const extras = extractExtras(log, options);
-  if (extras) {
-    parts.push(
-      formatCompactBlock(headings.extras, redactSensitiveData(extras, options.redactKeys)),
-    );
-  }
-
+  appendLogSections(parts, log, options, formatCompactBlock);
   return { text: parts.join('\n'), extra: {} };
+}
+
+function appendLogSections(
+  parts: string[],
+  log: PinoLog,
+  options: NormalizedOptions,
+  render: typeof formatContextBlock,
+): void {
+  const { headings, redactKeys } = options;
+  const context = extractContext(log, options);
+  if (context != null)
+    parts.push(render(headings.context, redactSensitiveData(context, redactKeys)));
+  const error = extractError(log, options);
+  if (error) parts.push(render(headings.error, error));
+  const extras = extractExtras(log, options);
+  if (extras) parts.push(render(headings.extras, redactSensitiveData(extras, redactKeys)));
 }
 
 /**
