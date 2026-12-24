@@ -177,4 +177,23 @@ function authority(host = '127.0.0.1', port) {
   return `${net.isIPv6(host) ? `[${host}]` : host}:${port}`;
 }
 
-module.exports = { cert, listen, startApi, startConnect, startSocks };
+async function startProxyPair(t, api, protocol, onConnect, backup = true) {
+  const start = (address) =>
+    protocol === 'socks5h'
+      ? startSocks(t, api.port, protocol, address)
+      : startConnect(t, api.port, protocol, false, address);
+  for (let attempt = 1; ; attempt++) {
+    const first = await start({ host: '::1', onConnect });
+    const port = Number(new URL(first.url).port);
+    try {
+      const second = backup ? await start({ port }) : undefined;
+      return { first, second, port, url: `${protocol}://localhost:${port}` };
+    } catch (error) {
+      // Свободный на ::1 порт может быть занят на IPv4. Меняем только порт стенда,
+      // до запуска клиента. Все открытые слушатели закрывает t.after в listen().
+      if (error.code !== 'EADDRINUSE' || attempt >= 3) throw error;
+    }
+  }
+}
+
+module.exports = { cert, listen, startApi, startConnect, startProxyPair, startSocks };

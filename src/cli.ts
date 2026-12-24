@@ -131,6 +131,8 @@ export async function runCli(
   switch (command) {
     case 'check': {
       const agent = proxy && new TelegramProxyAgent(proxy);
+      // Шаги check последовательны, но ответ может прийти до освобождения туннеля агентом.
+      if (agent) agent.maxSockets = 1;
       try {
         return await handleCheck(options, context, agent);
       } finally {
