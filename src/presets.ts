@@ -87,49 +87,32 @@ function createStructuredFormatter(
     const mediaBuffer = record[bufferKey];
     const filenameFromLog = readString(record[filenameKey]);
     const contentTypeFromLog = readString(record[contentTypeKey]);
+    const photo = messageType === 'photo';
+    const media = resolveMediaInput(
+      mediaUrl,
+      mediaBuffer,
+      filenameFromLog ?? (photo ? 'photo.jpg' : 'document.bin'),
+      contentTypeFromLog ?? (photo ? 'image/jpeg' : 'application/octet-stream'),
+    );
+    const supplied = readString(record[captionKey]);
+    if (media && supplied) {
+      const caption = truncateCaption(supplied, captionLimit);
+      return {
+        text: caption,
+        method: photo ? 'sendPhoto' : 'sendDocument',
+        extra: { [messageType]: media, caption },
+      };
+    }
     const log = { ...input.log };
     delete log[bufferKey];
     delete log[urlKey];
     const base = buildTextMessage({ ...input, log }, input.options);
-    const captionSource = readString(record[captionKey]) ?? base.text;
-    const caption = truncateCaption(captionSource, captionLimit);
-
-    const extra = { ...(base.extra ?? {}) } as Record<string, unknown>;
-
-    if (messageType === 'photo') {
-      const mediaValue = resolveMediaInput(
-        mediaUrl,
-        mediaBuffer,
-        filenameFromLog ?? 'photo.jpg',
-        contentTypeFromLog ?? 'image/jpeg',
-      );
-      if (!mediaValue) {
-        return base;
-      }
-      extra.photo = mediaValue;
-      extra.caption = caption;
-      return {
-        text: caption,
-        method: 'sendPhoto',
-        extra,
-      };
-    }
-
-    const mediaValue = resolveMediaInput(
-      mediaUrl,
-      mediaBuffer,
-      filenameFromLog ?? 'document.bin',
-      contentTypeFromLog ?? 'application/octet-stream',
-    );
-    if (!mediaValue) {
-      return base;
-    }
-    extra.document = mediaValue;
-    extra.caption = caption;
+    if (!media) return base;
+    const caption = truncateCaption(base.text, captionLimit);
     return {
       text: caption,
-      method: 'sendDocument',
-      extra,
+      method: photo ? 'sendPhoto' : 'sendDocument',
+      extra: { [messageType]: media, caption },
     };
   };
 }
