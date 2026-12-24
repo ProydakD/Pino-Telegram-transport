@@ -5,7 +5,7 @@ import { inspect } from 'node:util';
 import { buildMessage, resolveMessageParseMode } from './formatter';
 import { RateLimiter, TaskQueue } from './rate-limiter';
 import { createTextMessageDedupKey, TextMessageDeduper } from './text-message-deduper';
-import { normalizeOptions, splitHtml, splitText } from './utils';
+import { normalizeOptions, resolveLogLevel, splitHtml, splitText } from './utils';
 import {
   FormatMessageInput,
   FormatMessageResult,
@@ -142,8 +142,10 @@ export default function telegramTransport(options: TelegramTransportOptions) {
       if (client.signal.aborted) break;
       if (!/\S/.test(line)) continue;
       const log = parseLog(line);
-      if (!log || !shouldProcessLog(log)) continue;
-      const task = queue.push(() => processLog(log));
+      if (!log) continue;
+      const level = resolveLogLevel(log.level);
+      if (!meetsMinLevel(level, normalized.minLevel)) continue;
+      const task = queue.push(() => processLog(log, level));
       void task.done.catch((error) => handleError(error));
       if (normalized.overflowStrategy === 'block') await task.ready;
     }
@@ -189,11 +191,12 @@ export default function telegramTransport(options: TelegramTransportOptions) {
    * Формирует Telegram-запрос из записи Pino и отправляет его всем настроенным чатам.
    *
    * @param log Структурированная запись журнала, полученная от pino.
+   * @param level Уровень для фильтрации без изменения исходного log.level.
    */
-  async function processLog(log: PinoLog): Promise<void> {
+  async function processLog(log: PinoLog, level: number | undefined): Promise<void> {
     for (const target of normalized.targets) {
       if (client.signal.aborted) return;
-      if (!shouldSendToTarget(log, target)) {
+      if (!meetsMinLevel(level, target.minLevel)) {
         continue;
       }
 
@@ -237,25 +240,10 @@ export default function telegramTransport(options: TelegramTransportOptions) {
       }
     }
   }
-  function shouldProcessLog(log: PinoLog): boolean {
-    if (normalized.minLevel === Infinity) return false;
-    if (!Number.isFinite(log.level)) {
-      return true;
-    }
-    return log.level >= normalized.minLevel;
-  }
 
-  function shouldSendToTarget(log: PinoLog, target: TelegramChatTarget): boolean {
-    if (target.minLevel === Infinity) return false;
-    if (!Number.isFinite(log.level)) {
-      return true;
-    }
-
-    if (typeof target.minLevel !== 'number') {
-      return true;
-    }
-
-    return log.level >= target.minLevel;
+  function meetsMinLevel(level: number | undefined, minLevel?: number): boolean {
+    if (minLevel === Infinity) return false;
+    return minLevel === undefined || level === undefined || level >= minLevel;
   }
 
   /**
