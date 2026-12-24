@@ -92,40 +92,22 @@ export default function telegramTransport(options: TelegramTransportOptions) {
 
   const decoder = new StringDecoder('utf8');
   let pendingText = '';
-  let activeWrites = 0;
+  let isWriting = false;
+  const writeWaiters: Array<() => void> = [];
 
   const stream = new Writable({
     highWaterMark: TRANSPORT_HIGH_WATER_MARK,
     destroy(error, callback) {
       // При end() очередь уже обработана в final; при destroy() отменяем ожидания и запрос.
       client.close();
+      notifyWriteWaiters();
       callback(error);
     },
     write(chunk, _encoding, callback) {
-      activeWrites += 1;
-      void consumeChunk(chunk, false)
-        .then(() => {
-          activeWrites -= 1;
-          callback();
-        })
-        .catch((error) => {
-          activeWrites -= 1;
-          handleError(error);
-          callback();
-        });
+      writeChunk(chunk, false, callback);
     },
     final(callback) {
-      activeWrites += 1;
-      void consumeChunk(Buffer.alloc(0), true)
-        .then(() => {
-          activeWrites -= 1;
-          callback();
-        })
-        .catch((error) => {
-          activeWrites -= 1;
-          handleError(error);
-          callback();
-        });
+      writeChunk(Buffer.alloc(0), true, callback);
     },
   }) as FlushableTransportStream;
 
@@ -178,15 +160,24 @@ export default function telegramTransport(options: TelegramTransportOptions) {
     }
   }
 
+  function notifyWriteWaiters(): void {
+    for (const resolve of writeWaiters.splice(0)) resolve();
+  }
+
+  function writeChunk(chunk: string | Buffer, final: boolean, callback: () => void): void {
+    isWriting = true;
+    void consumeChunk(chunk, final)
+      .catch((error) => handleError(error))
+      .then(() => {
+        isWriting = false;
+        notifyWriteWaiters();
+        callback();
+      });
+  }
+
   async function waitForTransportIdle(): Promise<void> {
-    while (activeWrites > 0 || stream.writableLength > 0 || stream.writableNeedDrain) {
-      await waitForNextTurn();
-    }
-
-    await queue.onIdle();
-
-    if (activeWrites > 0 || stream.writableLength > 0 || stream.writableNeedDrain) {
-      await waitForTransportIdle();
+    while (!stream.destroyed && (isWriting || stream.writableLength > 0)) {
+      await new Promise<void>((resolve) => writeWaiters.push(resolve));
     }
   }
 
@@ -503,10 +494,4 @@ function getTargetKey(chatId: TelegramMessagePayload['chat_id']): string {
 
 function trimTrailingCarriageReturn(line: string): string {
   return line.endsWith('\r') ? line.slice(0, -1) : line;
-}
-
-function waitForNextTurn(): Promise<void> {
-  return new Promise((resolve) => {
-    setImmediate(resolve);
-  });
 }
