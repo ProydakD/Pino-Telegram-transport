@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { createMediaFormatter } from '../src';
 import { capture } from './capture';
 it('keeps bytes out of generated captions', async () => {
   const { text, sent } = await capture({}, [
@@ -24,6 +25,45 @@ it.each(['sendPhoto', 'sendDocument'] as const)(
     expect(extra.caption).toBe('ABCDEFGHIJKLM');
   },
 );
+
+it.each(['photo', 'document'])(
+  'truncates MarkdownV2 %s captions within the limit',
+  async (messageType) => {
+    const media = { messageType, mediaUrl: 'id', caption: 'ABCDEFGHIJKLM' };
+    for (const [maxMessageLength, caption] of [
+      [1, '…'],
+      [3, 'AB…'],
+      [9, 'ABCDEFGH…'],
+    ] as const) {
+      const { sent } = await capture({ parseMode: 'MarkdownV2', maxMessageLength }, [media]);
+      expect(sent).toMatchObject([{ [messageType]: 'id', parse_mode: 'MarkdownV2', caption }]);
+    }
+  },
+);
+
+it('respects MarkdownV2 in the media preset before the transport applies its limit', async () => {
+  const media = { messageType: 'document', mediaBuffer: Buffer.from('Report') };
+  const { sent } = await capture(
+    { parseMode: 'MarkdownV2', formatMessage: createMediaFormatter({ captionMaxLength: 3 }) },
+    [
+      { ...media, caption: 'A😀BC' },
+      { ...media, caption: 'ABC' },
+    ],
+  );
+  expect(sent).toMatchObject([{ caption: 'A…' }, { caption: 'ABC' }]);
+});
+
+it('uses the formatter parse_mode for explicit captions', async () => {
+  const { text } = await capture({
+    maxMessageLength: 3,
+    formatMessage: () => ({
+      method: 'sendPhoto',
+      text: 'unused',
+      extra: { photo: 'id', parse_mode: 'MarkdownV2', caption: 'ABCDE' },
+    }),
+  });
+  expect(text).toBe('AB…');
+});
 
 it('truncates rich media instead of splitting it', async () => {
   const { sent, text } = await capture({

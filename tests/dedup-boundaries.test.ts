@@ -33,6 +33,25 @@ it('ignores metadata insertion order but not a changed value', async () => {
   expect(sent).toHaveLength(2);
 });
 
+it('compares inline keyboard URLs by the value sent in JSON', async () => {
+  const { sent } = await capture(
+    {
+      dedupWindowMs: 60000,
+      formatMessage: ({ log }) => {
+        const url = new URL('https://example.org/jobs?at=' + log.time);
+        const button = { text: 'Open', url };
+        return { text: 'Job', extra: { reply_markup: { inline_keyboard: [[button]] } } };
+      },
+    },
+    [1, 2, 2].map((time) => ({ level: 40, msg: 'Job', time })),
+  );
+  expect(JSON.parse(JSON.stringify(sent))).toMatchObject(
+    [1, 2].map((time) => ({
+      reply_markup: { inline_keyboard: [[{ url: 'https://example.org/jobs?at=' + time }]] },
+    })),
+  );
+});
+
 it('expires in order after refreshing a key and resets after clock rollback', () => {
   let t = 0;
   const d = new TextMessageDeduper({ windowMs: 10, now: () => t });

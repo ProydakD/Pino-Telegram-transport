@@ -6,7 +6,7 @@ import {
   TelegramInputFile,
 } from './types';
 import { normalizeBinaryFile } from './media';
-import { MAX_CAPTION_LENGTH, truncateHtml } from './utils';
+import { MAX_CAPTION_LENGTH, truncateCaption } from './utils';
 
 export interface MediaFormatterOptions {
   /** Ключ, указывающий тип сообщения (text/photo/document). */
@@ -75,7 +75,6 @@ function createStructuredFormatter(
   const limit = options.captionMaxLength ?? MAX_CAPTION_LENGTH;
   if (!Number.isSafeInteger(limit) || limit < 0)
     throw new Error('captionMaxLength должен быть неотрицательным целым числом');
-  const captionLimit = Math.min(limit, MAX_CAPTION_LENGTH);
 
   return (input) => {
     const record = input.log as Record<string, unknown>;
@@ -105,7 +104,7 @@ function createStructuredFormatter(
       if (!media) return base;
       source = base.text;
     }
-    const caption = truncateCaption(source, captionLimit);
+    const caption = truncateCaption(source, limit, input.options.parseMode);
     return {
       text: caption,
       method: photo ? 'sendPhoto' : 'sendDocument',
@@ -146,19 +145,4 @@ function readString(value: unknown): string | undefined {
     return value.trim();
   }
   return undefined;
-}
-
-/**
- * Усекание подписи с учётом лимита Telegram.
- *
- * @param text Подпись, полученная от пользователя.
- * @param limit Максимально допустимая длина.
- * @returns Усечённая подпись.
- */
-function truncateCaption(text: string, limit: number): string {
-  if (text.length <= limit) {
-    return text;
-  }
-  const { text: truncated } = truncateHtml(text, limit);
-  return truncated;
 }

@@ -1,9 +1,9 @@
 import {
   escapeHtml,
-  MAX_CAPTION_LENGTH,
   formatTimestamp,
   redactSensitiveData,
   REDACTED_VALUE,
+  truncateCaption,
   truncateHtml,
   truncateText,
 } from './utils';
@@ -17,6 +17,8 @@ const LEVEL_LABELS: Record<number, string> = {
   50: 'ERROR',
   60: 'FATAL',
 };
+
+const KNOWN_LEVELS = new Set(Object.values(LEVEL_LABELS));
 
 const LEVEL_ICONS: Record<string, string> = {
   TRACE: '🔍',
@@ -52,8 +54,7 @@ export async function buildMessage(
   if (result.method === 'sendPhoto' || result.method === 'sendDocument') {
     const source = typeof result.extra?.caption === 'string' ? result.extra.caption : result.text;
     const mode = resolveMessageParseMode(result.extra, options.parseMode);
-    const truncate = mode === 'HTML' ? truncateHtml : truncateText;
-    const { text } = truncate(source, Math.min(options.maxMessageLength, MAX_CAPTION_LENGTH));
+    const text = truncateCaption(source, options.maxMessageLength, mode);
     return { ...result, text, extra: { ...result.extra, caption: text } };
   }
   return ensureMaxLength(
@@ -131,12 +132,16 @@ function appendLogSections(
 }
 
 /**
- * Преобразует числовой уровень pino в строковый ярлык.
+ * Поддерживает числовые уровни Pino и стандартные имена из formatters.level.
  *
- * @param level Числовой уровень логирования.
+ * @param level Уровень из входной записи.
  * @returns Название уровня в верхнем регистре.
  */
-function resolveLevel(level?: number): string {
+function resolveLevel(level: unknown): string {
+  if (typeof level === 'string') {
+    const label = level.trim().toUpperCase();
+    return KNOWN_LEVELS.has(label) ? label : 'INFO';
+  }
   if (typeof level !== 'number' || !Number.isFinite(level)) {
     return 'INFO';
   }

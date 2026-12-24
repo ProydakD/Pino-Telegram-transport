@@ -64,6 +64,26 @@ it('handles scalar messages without dumping objects', async () => {
   expect(text).not.toContain('MARKER');
 });
 
+it.each(['compact', 'verbose'] as const)(
+  'renders known Pino level names in %s',
+  async (formatPreset) => {
+    const options = { formatPreset, includeTimestamp: false };
+    const names = ['trace', 'debug', 'info', 'warn', 'error', 'fatal', '<b>fatal</b>'];
+    const numbers = [10, 20, 30, 40, 50, 60, 30];
+    const named = await capture(
+      options,
+      names.map((level) => ({ level })),
+    );
+    const numeric = await capture(
+      options,
+      numbers.map((level) => ({ level })),
+    );
+    expect(named.sent).toEqual(numeric.sent);
+    expect(named.text).toContain('❗ ERROR');
+    expect(named.text).toContain('💀 FATAL');
+  },
+);
+
 it('distinguishes level zero from a missing level', async () => {
   expect((await capture({}, [{ level: 0 }])).text).toContain('LEVEL 0');
   expect((await capture({}, [{}])).text).toContain('INFO');

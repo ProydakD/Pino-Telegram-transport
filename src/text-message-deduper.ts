@@ -80,17 +80,20 @@ export function createTextMessageDedupKey(
     return undefined;
   }
 
-  return JSON.stringify({
-    target: {
-      chatId: target.chatId,
-      threadId: target.threadId,
+  return JSON.stringify(
+    {
+      target: {
+        chatId: target.chatId,
+        threadId: target.threadId,
+      },
+      log: removeTopLevelTime(log),
+      requestMetadata: textRequests.map((request) => ({
+        method: request.method,
+        payload: removeMessageText(request.payload),
+      })),
     },
-    log: createStableDedupValue(removeTopLevelTime(log)),
-    requestMetadata: textRequests.map((request) => ({
-      method: request.method,
-      payload: createStableDedupValue(removeMessageText(request.payload)),
-    })),
-  });
+    stableDedupReplacer,
+  );
 }
 
 function removeTopLevelTime(log: PinoLog): Record<string, unknown> {
@@ -105,17 +108,9 @@ function removeMessageText(payload: TelegramMessagePayload): Record<string, unkn
   );
 }
 
-function createStableDedupValue(value: unknown): unknown {
-  if (value instanceof Date) {
-    return value.toISOString();
-  }
-
-  if (typeof Buffer !== 'undefined' && Buffer.isBuffer(value)) {
-    return {
-      type: 'Buffer',
-      data: Array.from(value.values()),
-    };
-  }
+// JSON.stringify вызывает toJSON (URL, Date, Buffer) до сортировки ключей в replacer.
+function stableDedupReplacer(_key: string, value: unknown): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
 
   if (value instanceof Uint8Array) {
     return {
@@ -131,18 +126,7 @@ function createStableDedupValue(value: unknown): unknown {
     };
   }
 
-  if (Array.isArray(value)) {
-    return value.map((item) => createStableDedupValue(item));
-  }
-
-  if (value && typeof value === 'object') {
-    const entries = Object.entries(value as Record<string, unknown>)
-      .filter(([, nestedValue]) => nestedValue !== undefined)
-      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-      .map(([key, nestedValue]) => [key, createStableDedupValue(nestedValue)] as const);
-
-    return Object.fromEntries(entries);
-  }
-
-  return value;
+  return Object.fromEntries(
+    Object.entries(value).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
+  );
 }

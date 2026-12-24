@@ -404,11 +404,13 @@ function safeTextEnd(text: string, end: number): number {
  *
  * @param text Исходная строка.
  * @param maxLength Максимальный размер строки.
+ * @param suffix Окончание, которое входит в лимит длины.
  * @returns Усечённая строка и флаг сокращения.
  */
 export function truncateText(
   text: string,
   maxLength: number,
+  suffix = TRUNCATION_SUFFIX,
 ): { text: string; truncated: boolean } {
   if (text.length <= maxLength) {
     return { text, truncated: false };
@@ -416,11 +418,22 @@ export function truncateText(
   if (maxLength <= 0) {
     return { text: '', truncated: text.length > 0 };
   }
-  if (maxLength <= TRUNCATION_SUFFIX.length) {
-    return { text: TRUNCATION_SUFFIX.slice(0, maxLength), truncated: true };
+  if (maxLength <= suffix.length) {
+    return { text: suffix.slice(0, maxLength), truncated: true };
   }
-  const sliced = text.slice(0, safeTextEnd(text, maxLength - TRUNCATION_SUFFIX.length));
-  return { text: `${sliced}${TRUNCATION_SUFFIX}`, truncated: true };
+  const sliced = text.slice(0, safeTextEnd(text, maxLength - suffix.length));
+  return { text: `${sliced}${suffix}`, truncated: true };
+}
+
+export function truncateCaption(
+  text: string,
+  maxLength: number,
+  parseMode: NormalizedOptions['parseMode'],
+): string {
+  const limit = Math.min(maxLength, MAX_CAPTION_LENGTH);
+  if (parseMode === 'HTML') return truncateHtml(text, limit).text;
+  // В MarkdownV2 обычные точки требуют экранирования.
+  return truncateText(text, limit, parseMode === 'MarkdownV2' ? '…' : TRUNCATION_SUFFIX).text;
 }
 
 /**
