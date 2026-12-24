@@ -436,6 +436,31 @@ export function truncateCaption(
   return truncateText(text, limit, parseMode === 'MarkdownV2' ? '…' : TRUNCATION_SUFFIX).text;
 }
 
+/** Диапазоны заданы в UTF-16 для обычного текста, без добавленного многоточия. */
+export function truncateCaptionWithEntities(
+  text: string,
+  maxLength: number,
+  entities: unknown[],
+): { caption: string; caption_entities: unknown[] } {
+  const { text: caption, truncated } = truncateText(text, Math.min(maxLength, MAX_CAPTION_LENGTH));
+  if (!truncated) return { caption, caption_entities: entities };
+
+  const prefixLength = Math.max(0, caption.length - TRUNCATION_SUFFIX.length);
+  const clipped = [];
+  for (const entity of entities) {
+    if (!entity || typeof entity !== 'object' || !('offset' in entity) || !('length' in entity))
+      continue;
+    const { offset, length } = entity;
+    if (typeof offset !== 'number' || typeof length !== 'number') continue;
+    if (!Number.isSafeInteger(offset) || offset < 0 || offset >= prefixLength) continue;
+    if (!Number.isSafeInteger(length) || length <= 0) continue;
+    const end = Math.min(offset + length, prefixLength);
+    if (safeTextEnd(text, offset) !== offset || safeTextEnd(text, end) !== end) continue;
+    clipped.push(end === offset + length ? entity : { ...entity, length: end - offset });
+  }
+  return { caption, caption_entities: clipped };
+}
+
 /**
  * Обрезает HTML-текст, не разрывая теги и HTML entities и закрывая открытые теги.
  *

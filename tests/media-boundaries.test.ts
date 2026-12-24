@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createMediaFormatter } from '../src';
 import { capture } from './capture';
 it('keeps bytes out of generated captions', async () => {
@@ -25,6 +25,107 @@ it.each(['sendPhoto', 'sendDocument'] as const)(
     expect(extra.caption).toBe('ABCDEFGHIJKLM');
   },
 );
+
+it.each(['sendPhoto', 'sendDocument'] as const)(
+  'preserves a %s getter for short and truncated captions',
+  async (method) => {
+    const media = method === 'sendPhoto' ? { photo: 'photo-id' } : { document: 'report-id' };
+    class Attachment {
+      text = 'Report failed';
+      extra = media;
+      get method() {
+        return method;
+      }
+    }
+
+    for (const [maxMessageLength, caption] of [
+      [40, 'Report failed'],
+      [9, 'Report...'],
+    ] as const) {
+      const send = vi.fn().mockResolvedValue(undefined);
+      await capture({ maxMessageLength, formatMessage: () => new Attachment(), send });
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({ chat_id: 7, ...media, caption }),
+        method,
+      );
+    }
+  },
+);
+
+it.each(['sendPhoto', 'sendDocument'] as const)(
+  'keeps %s caption entities on the retained UTF-16 prefix only',
+  async (method) => {
+    const caption = 'A😀BC🚀 tail';
+    const link = { type: 'text_link', offset: 1, length: 2, url: 'https://example.org' };
+    const entities = [
+      { type: 'bold', offset: 0, length: caption.length },
+      link,
+      { type: 'italic', offset: 5, length: 2 },
+      { type: 'underline', offset: 8, length: 4 },
+    ];
+    const extra = {
+      [method === 'sendPhoto' ? 'photo' : 'document']: 'id',
+      caption,
+      parse_mode: undefined,
+      caption_entities: entities,
+    };
+    const original = structuredClone(extra);
+    const formatMessage = () => ({ method, text: 'unused', extra });
+    const short = await capture({ maxMessageLength: 9, formatMessage });
+    expect(short.sent).toMatchObject([
+      {
+        caption: 'A😀BC...',
+        caption_entities: [{ type: 'bold', offset: 0, length: 5 }, link],
+      },
+    ]);
+    expect(extra).toEqual(original);
+    const full = await capture({ maxMessageLength: caption.length, formatMessage });
+    expect(full.sent).toMatchObject([original]);
+  },
+);
+
+it('treats a caption with entities as plain text and never styles the suffix', async () => {
+  const text = '<b>Report failed';
+  const formatMessage = () => ({
+    method: 'sendPhoto' as const,
+    text,
+    extra: { photo: 'id', caption_entities: [{ type: 'bold', offset: 0, length: text.length }] },
+  });
+  const short = await capture({ maxMessageLength: 9, formatMessage });
+  expect(short.sent).toMatchObject([
+    {
+      caption: '<b>Rep...',
+      parse_mode: undefined,
+      caption_entities: [{ type: 'bold', offset: 0, length: 6 }],
+    },
+  ]);
+  const tiny = await capture({ maxMessageLength: 2, formatMessage });
+  expect(tiny.sent).toMatchObject([{ caption: '..', caption_entities: [] }]);
+});
+
+it('caps document entities at the media limit and skips ranges inside a surrogate pair', async () => {
+  const text = '😀' + 'x'.repeat(1023);
+  const { sent } = await capture({
+    formatMessage: () => ({
+      method: 'sendDocument',
+      text,
+      extra: {
+        document: 'id',
+        caption_entities: [
+          { type: 'italic', offset: 0, length: 1 },
+          { type: 'bold', offset: 1, length: 2 },
+          { type: 'underline', offset: 2, length: 1023 },
+        ],
+      },
+    }),
+  });
+  expect(sent).toMatchObject([
+    {
+      caption: text.slice(0, 1021) + '...',
+      caption_entities: [{ type: 'underline', offset: 2, length: 1019 }],
+    },
+  ]);
+});
 
 it.each(['photo', 'document'])(
   'truncates MarkdownV2 %s captions within the limit',

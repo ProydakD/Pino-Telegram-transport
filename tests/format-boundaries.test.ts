@@ -65,7 +65,7 @@ it('handles scalar messages without dumping objects', async () => {
 });
 
 it.each(['compact', 'verbose'] as const)(
-  'renders known Pino level names in %s',
+  'renders Pino names, numbers and decimal strings alike in %s',
   async (formatPreset) => {
     const options = { formatPreset, includeTimestamp: false };
     const names = ['trace', 'debug', 'info', 'warn', 'error', 'fatal', '<b>fatal</b>'];
@@ -78,11 +78,24 @@ it.each(['compact', 'verbose'] as const)(
       options,
       numbers.map((level) => ({ level })),
     );
+    const decimal = await capture(
+      options,
+      numbers.map((level) => ({ level: String(level) })),
+    );
     expect(named.sent).toEqual(numeric.sent);
+    expect(decimal.sent).toEqual(numeric.sent);
     expect(named.text).toContain('❗ ERROR');
     expect(named.text).toContain('💀 FATAL');
   },
 );
+
+it('does not coerce arbitrary strings to Pino levels', async () => {
+  const { text } = await capture(
+    {},
+    ['050', '5e1', '0x32', '50.0', 'constructor'].map((level) => ({ level })),
+  );
+  expect(text.match(/ℹ️ INFO/g)).toHaveLength(5);
+});
 
 it('distinguishes level zero from a missing level', async () => {
   expect((await capture({}, [{ level: 0 }])).text).toContain('LEVEL 0');

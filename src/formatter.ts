@@ -4,12 +4,13 @@ import {
   redactSensitiveData,
   REDACTED_VALUE,
   truncateCaption,
+  truncateCaptionWithEntities,
   truncateHtml,
   truncateText,
 } from './utils';
 import { FormatMessageInput, FormatMessageResult, NormalizedOptions, PinoLog } from './types';
 
-const LEVEL_LABELS: Record<number, string> = {
+const LEVEL_LABELS: Record<string, string> = {
   10: 'TRACE',
   20: 'DEBUG',
   30: 'INFO',
@@ -47,15 +48,31 @@ export async function buildMessage(
     ? await options.formatMessage(input)
     : buildDefaultMessage(input, options);
 
-  if ((result.method ?? 'sendMessage') === 'sendMessage' && options.splitLongMessages) {
+  const { method } = result;
+  if ((method ?? 'sendMessage') === 'sendMessage' && options.splitLongMessages) {
     return result;
   }
 
-  if (result.method === 'sendPhoto' || result.method === 'sendDocument') {
-    const source = typeof result.extra?.caption === 'string' ? result.extra.caption : result.text;
-    const mode = resolveMessageParseMode(result.extra, options.parseMode);
+  if (method === 'sendPhoto' || method === 'sendDocument') {
+    const { extra } = result;
+    const caption = extra?.caption;
+    const source = typeof caption === 'string' ? caption : result.text;
+    const entities = extra?.caption_entities;
+    if (Array.isArray(entities) && !extra?.parse_mode) {
+      const limited = truncateCaptionWithEntities(source, options.maxMessageLength, entities);
+      return {
+        method,
+        text: limited.caption,
+        extra: { ...extra, parse_mode: undefined, ...limited },
+      };
+    }
+
+    const mode = resolveMessageParseMode(extra, options.parseMode);
     const text = truncateCaption(source, options.maxMessageLength, mode);
-    return { ...result, text, extra: { ...result.extra, caption: text } };
+    const fields: Record<string, unknown> = { ...extra, caption: text };
+    // После усечения разметки исходные координаты нельзя переносить на новую подпись.
+    if (text !== source) delete fields.caption_entities;
+    return { method, text, extra: fields };
   }
   return ensureMaxLength(
     result,
@@ -132,13 +149,14 @@ function appendLogSections(
 }
 
 /**
- * Поддерживает числовые уровни Pino и стандартные имена из formatters.level.
+ * Поддерживает числа, их стандартные строковые представления и имена из formatters.level.
  *
  * @param level Уровень из входной записи.
  * @returns Название уровня в верхнем регистре.
  */
 function resolveLevel(level: unknown): string {
   if (typeof level === 'string') {
+    if (Object.prototype.hasOwnProperty.call(LEVEL_LABELS, level)) return LEVEL_LABELS[level];
     const label = level.trim().toUpperCase();
     return KNOWN_LEVELS.has(label) ? label : 'INFO';
   }
