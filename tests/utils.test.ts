@@ -98,3 +98,9 @@ describe('waitForDelay', () => {
     }
   });
 });
+
+it('keeps Unicode scalars intact at plain text boundaries', () => {
+  expect(splitText('😀a🚀', 1)).toEqual(['😀', 'a', '🚀']);
+  expect(splitText('a😀bc', 2)).toEqual(['a', '😀', 'bc']);
+  expect(truncateText('a😀bcdef', 5).text).toBe('a...');
+});
