@@ -117,7 +117,6 @@ export default function telegramTransport(options: TelegramTransportOptions) {
     final(callback) {
       activeWrites += 1;
       void consumeChunk(Buffer.alloc(0), true)
-        .then(() => queue.onIdle())
         .then(() => {
           activeWrites -= 1;
           callback();
@@ -153,16 +152,16 @@ export default function telegramTransport(options: TelegramTransportOptions) {
       pendingText += decoder.end();
     }
 
-    const lines = extractLines(flushRemainder);
-
-    const pendingLineTasks: Promise<void>[] = [];
-    for (const line of lines) {
-      pendingLineTasks.push(processLine(line));
+    for (const line of extractLines(flushRemainder)) {
+      if (client.signal.aborted) break;
+      if (!line) continue;
+      const log = parseLog(line);
+      if (!log || !shouldProcessLog(log)) continue;
+      const task = queue.push(() => processLog(log));
+      void task.done.catch((error) => handleError(error));
+      if (normalized.overflowStrategy === 'block') await task.ready;
     }
-
-    if (pendingLineTasks.length > 0) {
-      await Promise.all(pendingLineTasks);
-    }
+    await queue.onIdle();
   }
 
   function extractLines(flushRemainder: boolean): string[] {
@@ -181,26 +180,6 @@ export default function telegramTransport(options: TelegramTransportOptions) {
     }
 
     return lines;
-  }
-
-  async function processLine(line: string): Promise<void> {
-    if (line.length === 0) {
-      return;
-    }
-
-    const log = parseLog(line);
-    if (!log) {
-      return;
-    }
-    if (!shouldProcessLog(log)) {
-      return;
-    }
-
-    const queuedTask = queue.push(async () => {
-      await processLog(log);
-    });
-
-    await queuedTask.done.catch((error) => handleError(error));
   }
 
   async function waitForTransportIdle(): Promise<void> {

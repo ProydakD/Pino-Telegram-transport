@@ -78,3 +78,17 @@ it.each(['dropOldest', 'dropNewest'] as const)(
     ]);
   },
 );
+
+it('drains a multi-line block write in order', async () => {
+  const logs = Array.from({ length: 80 }, (_, i) => ({ level: 30, msg: String(i) }));
+  const { sent, errors } = await capture(
+    {
+      maxQueueSize: 1,
+      overflowStrategy: 'block',
+      formatMessage: ({ log }) => ({ text: String(log.msg) }),
+    },
+    logs,
+  );
+  expect(errors).toEqual([]);
+  expect(sent.map((p) => ('text' in p ? p.text : null))).toEqual(logs.map((l) => l.msg));
+});
