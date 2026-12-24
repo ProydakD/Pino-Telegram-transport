@@ -401,7 +401,7 @@ export function truncateText(
   if (maxLength <= TRUNCATION_SUFFIX.length) {
     return { text: TRUNCATION_SUFFIX.slice(0, maxLength), truncated: true };
   }
-  const sliced = text.slice(0, maxLength - TRUNCATION_SUFFIX.length);
+  const sliced = text.slice(0, safeTextEnd(text, maxLength - TRUNCATION_SUFFIX.length));
   return { text: `${sliced}${TRUNCATION_SUFFIX}`, truncated: true };
 }
 
