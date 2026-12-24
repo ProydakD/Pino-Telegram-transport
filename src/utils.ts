@@ -159,10 +159,10 @@ export function normalizeOptions(options: TelegramTransportOptions): NormalizedD
  */
 function normalizeTargets(options: TelegramTransportOptions): NormalizedTelegramChatTarget[] {
   const raw = Array.isArray(options.chatId) ? options.chatId : [options.chatId];
-  const threadId = coerceThreadId((options as unknown as { threadId?: unknown }).threadId);
+  const threadId = coerceThreadId(options.threadId);
 
   return raw
-    .map((entry) => normalizeTarget(entry as RawChatTarget, threadId))
+    .map((entry) => normalizeTarget(entry, threadId))
     .filter((target): target is NormalizedTelegramChatTarget => Boolean(target));
 }
 
@@ -177,25 +177,11 @@ function normalizeTarget(
   entry: RawChatTarget,
   defaultThread?: number,
 ): NormalizedTelegramChatTarget | null {
-  if (typeof entry === 'number' || typeof entry === 'string') {
-    return {
-      chatId: entry,
-      threadId: defaultThread,
-    };
-  }
-
-  if (!entry || typeof entry !== 'object') {
-    return null;
-  }
-
-  const { chatId, threadId, minLevel } = entry as TelegramChatTarget & {
-    threadId?: unknown;
-    minLevel?: TelegramChatTarget['minLevel'];
-  };
-  if (chatId === undefined || chatId === null) {
-    return null;
-  }
-
+  if (entry == null) return null;
+  const target = typeof entry === 'object' ? entry : { chatId: entry };
+  const { threadId, minLevel } = target;
+  const chatId = typeof target.chatId === 'string' ? target.chatId.trim() : target.chatId;
+  if (typeof chatId === 'string' ? !chatId : !Number.isSafeInteger(chatId)) return null;
   return {
     chatId,
     threadId: coerceThreadId(threadId) ?? defaultThread,

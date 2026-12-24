@@ -4,3 +4,12 @@ const base = { botToken: '0:fixture', chatId: 7 };
 it.each([0, -1, 0.1, NaN, Infinity])('rejects invalid maxMessageLength %s', (maxMessageLength) => {
   expect(() => normalizeOptions({ ...base, maxMessageLength })).toThrow('maxMessageLength');
 });
+
+it('normalizes scalar and object targets alike', () => {
+  expect(
+    normalizeOptions({ ...base, chatId: [' ', NaN, 1.3, -17, { chatId: ' @room ' }] }).targets.map(
+      (t) => t.chatId,
+    ),
+  ).toEqual([-17, '@room']);
+  expect(() => normalizeOptions({ ...base, chatId: [' '] })).toThrow('чата');
+});
