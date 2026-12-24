@@ -5,6 +5,7 @@ import {
   splitHtml,
   splitText,
   truncateHtml,
+  truncateText,
   waitForDelay,
 } from '../src/utils';
 
