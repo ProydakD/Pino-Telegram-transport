@@ -59,8 +59,7 @@ export async function buildMessage(
     const source = typeof caption === 'string' ? caption : result.text;
     const raw = extra?.caption_entities;
     const fields: Record<string, unknown> = { ...extra };
-    const media = method === 'sendPhoto' ? fields.photo : fields.document;
-    const entities = fields.parse_mode ? undefined : readCaptionEntities(raw, media);
+    const entities = fields.parse_mode ? undefined : readCaptionEntities(raw);
     if (entities) {
       const limited = truncateCaptionWithEntities(source, options.maxMessageLength, entities);
       Object.assign(fields, limited);
@@ -87,10 +86,9 @@ export async function buildMessage(
   );
 }
 
-function readCaptionEntities(value: unknown, media: unknown): unknown[] | undefined {
+function readCaptionEntities(value: unknown): unknown[] | undefined {
   if (Array.isArray(value)) return value;
-  // Строковый список допустим в multipart, но не в JSON-запросе с URL или file_id.
-  if (typeof value !== 'string' || typeof media === 'string') return undefined;
+  if (typeof value !== 'string') return undefined;
   try {
     const parsed: unknown = JSON.parse(value);
     return Array.isArray(parsed) ? parsed : undefined;

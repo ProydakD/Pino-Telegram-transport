@@ -251,46 +251,56 @@ it('adjusts both ends across mixed line breaks without expanding existing CRLF t
   ]);
 });
 
-it('keeps links and clips serialized multipart entities like arrays', async () => {
-  const link = { type: 'text_link', offset: 0, length: 6, url: 'https://example.org' };
-  const entities = [
-    link,
-    { type: 'bold', offset: 0, length: 13 },
-    { type: 'italic', offset: 7, length: 6 },
-  ];
-  for (const caption_entities of [entities, JSON.stringify(entities)]) {
-    const body = await requestBody(
-      () => ({
-        method: 'sendDocument',
-        text: 'Report failed',
-        extra: { document: Buffer.from('file'), parse_mode: undefined, caption_entities },
-      }),
-      9,
-    );
-    const form = await body.formData();
-    expect(form.get('caption')).toBe('Report...');
-    expect(JSON.parse(String(form.get('caption_entities')))).toEqual([
+it.each(['sendPhoto', 'sendDocument'] as const)(
+  'keeps links and clips serialized %s entities in JSON and multipart',
+  async (method) => {
+    const field = method === 'sendPhoto' ? 'photo' : 'document';
+    const link = { type: 'text_link', offset: 0, length: 6, url: 'https://example.org' };
+    const entities = [
       link,
-      { type: 'bold', offset: 0, length: 6 },
-    ]);
-  }
-});
+      { type: 'bold', offset: 0, length: 13 },
+      { type: 'italic', offset: 7, length: 6 },
+    ];
+    const expected = [link, { type: 'bold', offset: 0, length: 6 }];
+    for (const caption_entities of [entities, JSON.stringify(entities)]) {
+      const format = (media: string | Buffer) => () => ({
+        method,
+        text: 'unused',
+        extra: {
+          [field]: media,
+          caption: 'Report failed',
+          parse_mode: undefined,
+          caption_entities,
+        },
+      });
+      const json = await requestBody(format('https://example.org/report'), 9);
+      expect(await json.json()).toMatchObject({ caption: 'Report...', caption_entities: expected });
+
+      const upload = await requestBody(format(Buffer.from('file')), 9);
+      const form = await upload.formData();
+      expect(form.get('caption')).toBe('Report...');
+      expect(JSON.parse(String(form.get('caption_entities')))).toEqual(expected);
+    }
+  },
+);
 
 it('preserves serialized entities and LF offsets for a custom send', async () => {
   const caption = 'OK\n😀 next';
   const bold = { type: 'bold', offset: 0, length: caption.length };
   const serialized = JSON.stringify([bold], null, 2);
-  const formatMessage = () => ({
-    method: 'sendDocument' as const,
-    text: caption,
-    extra: { document: Buffer.from('file'), caption_entities: serialized },
-  });
-  const full = await capture({ formatMessage });
-  expect(full.sent).toMatchObject([{ caption, caption_entities: serialized }]);
-  const short = await capture({ formatMessage, maxMessageLength: 8 });
-  expect(short.sent).toMatchObject([
-    { caption: 'OK\n😀...', caption_entities: JSON.stringify([{ ...bold, length: 5 }]) },
-  ]);
+  for (const document of ['id', Buffer.from('file')]) {
+    const formatMessage = () => ({
+      method: 'sendDocument' as const,
+      text: caption,
+      extra: { document, caption_entities: serialized },
+    });
+    const full = await capture({ formatMessage });
+    expect(full.sent).toMatchObject([{ caption, caption_entities: serialized }]);
+    const short = await capture({ formatMessage, maxMessageLength: 8 });
+    expect(short.sent).toMatchObject([
+      { caption: 'OK\n😀...', caption_entities: JSON.stringify([{ ...bold, length: 5 }]) },
+    ]);
+  }
 });
 
 it.each(['not JSON', '{}', 'null'])(
