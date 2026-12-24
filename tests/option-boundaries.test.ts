@@ -39,3 +39,12 @@ it('guards the request timer boundary', () => {
   );
   expect(normalizeOptions({ ...base, requestTimeoutMs: 0 }).requestTimeoutMs).toBe(0);
 });
+
+it('isolates formatter key lists', () => {
+  const keys = ['job'];
+  const opts = normalizeOptions({ ...base, contextKeys: keys, extraKeys: keys });
+  keys.push('meta');
+  expect(opts.contextKeys).toEqual(['job']);
+  expect(opts.extraKeys).toEqual(['job']);
+  expect(opts.contextKeys).not.toBe(opts.extraKeys);
+});
