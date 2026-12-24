@@ -37,3 +37,9 @@ it('redacts a sensitive context key before extracting its value', async () => {
   expect(text).toContain('[REDACTED]');
   expect(text).not.toContain('SAMPLE');
 });
+
+it('renders a string error without losing redaction', async () => {
+  const logs = [{ level: 50, err: 'broken <item>' }];
+  expect((await capture({}, logs)).text).toContain('broken &lt;item&gt;');
+  expect((await capture({ redactKeys: ['message'] }, logs)).text).not.toContain('broken');
+});

@@ -83,9 +83,9 @@ export function buildDefaultMessage(
     );
   }
 
-  const errorBlock = formatError(log, headings, options);
-  if (errorBlock) {
-    parts.push(errorBlock);
+  const error = extractError(log, options);
+  if (error) {
+    parts.push(formatContextBlock(headings.error, error));
   }
 
   const extras = extractExtras(log, options);
@@ -127,9 +127,9 @@ export function buildCompactMessage(
     );
   }
 
-  const errorBlock = formatCompactError(log, headings, options);
-  if (errorBlock) {
-    parts.push(errorBlock);
+  const error = extractError(log, options);
+  if (error) {
+    parts.push(formatCompactBlock(headings.error, error));
   }
 
   const extras = extractExtras(log, options);
@@ -202,44 +202,11 @@ function formatCompactBlock(title: string, value: unknown): string {
   return `<pre>${escapeHtml(title)}=${safeValue}</pre>`;
 }
 
-/**
- * Собирает информацию об ошибке из поля err записи pino.
- *
- * @param log Исходный лог pino.
- * @param headings Пользовательские заголовки форматтера.
- * @param options Нормализованные опции транспорта.
- * @returns Готовый HTML-блок или undefined, если err отсутствует.
- */
-function formatError(
-  log: PinoLog,
-  headings: NormalizedOptions['headings'],
-  options: NormalizedOptions,
-): string | undefined {
-  const err = log.err as Record<string, unknown> | undefined;
-  if (!err) {
-    return undefined;
-  }
-  const payload = {
-    message: err.message,
-    stack: err.stack,
-  };
-  return formatContextBlock(headings.error, redactSensitiveData(payload, options.redactKeys));
-}
-
-function formatCompactError(
-  log: PinoLog,
-  headings: NormalizedOptions['headings'],
-  options: NormalizedOptions,
-): string | undefined {
-  const err = log.err as Record<string, unknown> | undefined;
-  if (!err) {
-    return undefined;
-  }
-  const payload = {
-    message: err.message,
-    stack: err.stack,
-  };
-  return formatCompactBlock(headings.error, redactSensitiveData(payload, options.redactKeys));
+function extractError({ err }: PinoLog, options: NormalizedOptions): unknown {
+  if (!err) return undefined;
+  const payload =
+    typeof err === 'string' ? { message: err } : { message: err.message, stack: err.stack };
+  return redactSensitiveData(payload, options.redactKeys);
 }
 
 /**
