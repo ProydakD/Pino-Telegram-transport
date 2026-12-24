@@ -75,19 +75,22 @@ function createStructuredFormatter(
   const captionLimit = options.captionMaxLength ?? DEFAULT_CAPTION_LIMIT;
 
   return (input) => {
-    const base = buildTextMessage(input, input.options);
     const record = input.log as Record<string, unknown>;
 
     const typeValue = record[typeKey];
     const messageType = typeof typeValue === 'string' ? typeValue.toLowerCase() : undefined;
     if (messageType !== 'photo' && messageType !== 'document') {
-      return base;
+      return buildTextMessage(input, input.options);
     }
 
     const mediaUrl = readString(record[urlKey]);
     const mediaBuffer = record[bufferKey];
     const filenameFromLog = readString(record[filenameKey]);
     const contentTypeFromLog = readString(record[contentTypeKey]);
+    const log = { ...input.log };
+    delete log[bufferKey];
+    delete log[urlKey];
+    const base = buildTextMessage({ ...input, log }, input.options);
     const captionSource = readString(record[captionKey]) ?? base.text;
     const caption = truncateCaption(captionSource, captionLimit);
 
