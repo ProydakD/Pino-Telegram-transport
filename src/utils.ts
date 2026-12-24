@@ -88,6 +88,8 @@ export function normalizeOptions(options: TelegramTransportOptions): NormalizedD
     throw new ProxyConfigurationError('proxyUrl нельзя использовать вместе с send');
   }
   const parseMode = options.parseMode ?? 'HTML';
+  if (parseMode !== 'HTML' && parseMode !== 'Markdown' && parseMode !== 'MarkdownV2')
+    throw new Error('Неизвестный parseMode');
   const includeContext = options.includeContext ?? true;
   const contextKeys = Array.isArray(options.contextKeys)
     ? options.contextKeys
