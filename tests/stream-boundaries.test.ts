@@ -6,3 +6,15 @@ it('honours silent even for logs without level', async () => {
   const { sent } = await capture({ chatId: [{ chatId: 3, minLevel: 'silent' }, 7] }, logs);
   expect(sent.map((p) => p.chat_id)).toEqual([7, 7]);
 });
+
+it('continues broadcasting after formatter failure', async () => {
+  const { sent, errors } = await capture({
+    chatId: [7, 8],
+    formatMessage: ({ target }) => {
+      if (target.chatId === 7) throw Error('format');
+      return { text: 'ok' };
+    },
+  });
+  expect(sent.map((p) => p.chat_id)).toEqual([8]);
+  expect(errors).toHaveLength(1);
+});

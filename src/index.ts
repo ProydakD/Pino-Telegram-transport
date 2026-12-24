@@ -227,19 +227,20 @@ export default function telegramTransport(options: TelegramTransportOptions) {
         continue;
       }
 
-      const message = await buildMessage({ log, target, options: normalized }, normalized);
-      if (client.signal.aborted) return;
       let requests: TelegramRequest[];
-
+      let dedupKey: string | undefined;
       try {
+        const message = await buildMessage({ log, target, options: normalized }, normalized);
+        if (client.signal.aborted) return;
         requests = buildRequests(target, message);
+        if (normalized.dedupWindowMs > 0)
+          dedupKey = createTextMessageDedupKey(log, target, requests);
       } catch (error) {
+        if (client.signal.aborted) return;
         handleError(error);
         continue;
       }
 
-      const dedupKey =
-        normalized.dedupWindowMs > 0 ? createTextMessageDedupKey(log, target, requests) : undefined;
       if (deduper.shouldSuppress(dedupKey)) {
         continue;
       }
