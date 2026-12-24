@@ -43,3 +43,11 @@ it('renders a string error without losing redaction', async () => {
   expect((await capture({}, logs)).text).toContain('broken &lt;item&gt;');
   expect((await capture({ redactKeys: ['message'] }, logs)).text).not.toContain('broken');
 });
+
+it('masks an entire error block', async () => {
+  const { text } = await capture({ redactKeys: ['ERR'] }, [
+    { level: 50, err: { message: 'MARKER', stack: 'TRACE' } },
+  ]);
+  expect(text).toContain('[REDACTED]');
+  expect(text).not.toMatch(/MARKER|TRACE/);
+});

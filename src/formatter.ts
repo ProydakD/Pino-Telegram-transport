@@ -204,6 +204,7 @@ function formatCompactBlock(title: string, value: unknown): string {
 
 function extractError({ err }: PinoLog, options: NormalizedOptions): unknown {
   if (!err) return undefined;
+  if (options.redactKeys.includes('err')) return REDACTED_VALUE;
   const payload =
     typeof err === 'string' ? { message: err } : { message: err.message, stack: err.stack };
   return redactSensitiveData(payload, options.redactKeys);
