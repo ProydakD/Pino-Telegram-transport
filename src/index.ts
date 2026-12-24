@@ -501,8 +501,8 @@ function parseLog(chunk: string): PinoLog | null {
     const value: unknown = JSON.parse(chunk);
     if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
     return value as PinoLog;
-  } catch (error) {
-    console.error('[pino-telegram] Невозможно распарсить строку лога', error);
+  } catch {
+    console.error('[pino-telegram] Невозможно распарсить строку лога');
     return null;
   }
 }
