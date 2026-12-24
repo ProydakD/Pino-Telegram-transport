@@ -60,3 +60,23 @@ it('evicts by delivery order without refreshing suppressed events', async () => 
   );
   expect(sent.map((p) => ('text' in p ? p.text : null))).toEqual(['a', 'b', 'c', 'a']);
 });
+
+it('does not remember a partial delivery', async () => {
+  const calls: string[] = [];
+  const { errors } = await capture(
+    {
+      dedupWindowMs: 5000,
+      maxMessageLength: 3,
+      splitLongMessages: true,
+      retryAttempts: 1,
+      formatMessage: () => ({ text: 'abcdef' }),
+      send: async (p) => {
+        if ('text' in p) calls.push(p.text);
+        if (calls.length === 2) throw Error('part');
+      },
+    },
+    Array(3).fill({ level: 30 }),
+  );
+  expect(calls).toEqual(['abc', 'def', 'abc', 'def']);
+  expect(errors).toHaveLength(1);
+});
