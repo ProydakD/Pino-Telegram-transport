@@ -499,7 +499,7 @@ export function splitHtml(text: string, maxLength: number): string[] {
     return [text];
   }
 
-  const tokens = tokenizeHtml(text);
+  const tokens = Array.from(tokenizeHtml(text));
   const parts: string[] = [];
   let openTags: HtmlOpenTag[] = [];
   let currentPart = '';
@@ -644,21 +644,20 @@ interface HtmlOpenTag {
   value: string;
 }
 
-function tokenizeHtml(text: string): HtmlToken[] {
-  const tokens: HtmlToken[] = [];
+function* tokenizeHtml(text: string): Generator<HtmlToken> {
   let index = 0;
 
   while (index < text.length) {
     const tagToken = readHtmlTagToken(text, index);
     if (tagToken) {
-      tokens.push(tagToken);
+      yield tagToken;
       index += tagToken.value.length;
       continue;
     }
 
     const entityToken = readHtmlEntityToken(text, index);
     if (entityToken) {
-      tokens.push(entityToken);
+      yield entityToken;
       index += entityToken.value.length;
       continue;
     }
@@ -669,14 +668,9 @@ function tokenizeHtml(text: string): HtmlToken[] {
     }
 
     const value = String.fromCodePoint(codePoint);
-    tokens.push({
-      kind: 'text',
-      value,
-    });
+    yield { kind: 'text', value };
     index += value.length;
   }
-
-  return tokens;
 }
 
 function readHtmlTagToken(text: string, index: number): HtmlToken | undefined {
