@@ -10,6 +10,11 @@ import transport, { createMediaFormatter, TelegramDeliveryError } from 'pino-tel
 import type { FormatMessageInput } from 'pino-telegram-logger-transport';
 
 transport({ botToken: '0:fixture', chatId: 42 }).destroy();
+transport({
+  botToken: '0:fixture', chatId: 42,
+  includeTimestamp: false, includeErrorStack: false,
+  dedupWindowMs: 1000, dedupMaxEntries: 100,
+}).destroy();
 new TelegramDeliveryError('fixture');
 
 const legacyInput: FormatMessageInput = {
