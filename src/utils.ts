@@ -503,13 +503,13 @@ export function splitHtml(text: string, maxLength: number): string[] {
   const parts: string[] = [];
   let openTags: HtmlOpenTag[] = [];
   let currentPart = '';
-  let currentPartHasTokens = false;
+  let hasContent = false;
   let index = 0;
 
   while (index < tokens.length) {
     if (!currentPart) {
       currentPart = buildOpeningTags(openTags);
-      currentPartHasTokens = false;
+      hasContent = false;
     }
 
     const token = tokens[index];
@@ -518,16 +518,16 @@ export function splitHtml(text: string, maxLength: number): string[] {
 
     if (candidate.length <= maxLength) {
       currentPart += token.value;
-      currentPartHasTokens = true;
+      if (token.kind !== 'tag') hasContent = true;
       openTags = nextOpenTags;
       index += 1;
       continue;
     }
 
-    if (currentPartHasTokens) {
+    if (hasContent) {
       parts.push(`${currentPart}${buildClosingTags(openTags)}`);
       currentPart = '';
-      currentPartHasTokens = false;
+      hasContent = false;
       continue;
     }
 
@@ -539,7 +539,7 @@ export function splitHtml(text: string, maxLength: number): string[] {
     return parts;
   }
 
-  if (currentPartHasTokens || parts.length === 0) {
+  if (hasContent || parts.length === 0) {
     parts.push(`${currentPart}${buildClosingTags(openTags)}`);
   }
 

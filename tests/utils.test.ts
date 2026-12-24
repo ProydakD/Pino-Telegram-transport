@@ -105,3 +105,7 @@ it('keeps Unicode scalars intact at plain text boundaries', () => {
   expect(splitText('a😀bc', 2)).toEqual(['a', '😀', 'bc']);
   expect(truncateText('a😀bcdef', 5).text).toBe('a...');
 });
+
+it('does not send an empty tag pair before the HTML fallback', () => {
+  expect(splitHtml('<b>1234&amp;5678</b>', 7)).toEqual(['...']);
+});
