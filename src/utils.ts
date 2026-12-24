@@ -240,6 +240,25 @@ function coerceThreadId(value: unknown): number | undefined {
   return undefined;
 }
 
+function getNamedLevel(name: string): number | undefined {
+  return Object.prototype.hasOwnProperty.call(PINO_LEVEL_VALUES, name)
+    ? PINO_LEVEL_VALUES[name as keyof typeof PINO_LEVEL_VALUES]
+    : undefined;
+}
+
+// В отличие от порога, запись допускает только конечные уровни и канонические числовые строки.
+export function resolveLogLevel(level: unknown): number | undefined {
+  if (typeof level === 'string') {
+    const named = getNamedLevel(level.trim().toLowerCase());
+    if (named !== undefined) return Number.isFinite(named) ? named : undefined;
+
+    const numeric = Number(level);
+    if (String(numeric) !== level) return undefined;
+    level = numeric;
+  }
+  return typeof level === 'number' && Number.isFinite(level) ? level : undefined;
+}
+
 function resolveMinLevel(level: TelegramTransportOptions['minLevel']): number {
   if (level === undefined || level === null) {
     return 0;
@@ -260,9 +279,8 @@ function resolveMinLevel(level: TelegramTransportOptions['minLevel']): number {
     if (!normalized) {
       throw new Error('Уровень логирования не может быть пустой строкой');
     }
-    if (Object.prototype.hasOwnProperty.call(PINO_LEVEL_VALUES, normalized)) {
-      return PINO_LEVEL_VALUES[normalized as keyof typeof PINO_LEVEL_VALUES];
-    }
+    const named = getNamedLevel(normalized);
+    if (named !== undefined) return named;
     const parsed = Number(normalized);
     if (!Number.isNaN(parsed)) {
       return Math.max(0, parsed);

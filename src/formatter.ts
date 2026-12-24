@@ -164,11 +164,10 @@ function appendLogSections(
 ): void {
   const { headings, redactKeys } = options;
   const context = extractContext(log, options);
-  if (context != null)
-    parts.push(render(headings.context, redactSensitiveData(context, redactKeys)));
+  if (context) parts.push(render(headings.context, redactSensitiveData(context.value, redactKeys)));
   const error = extractError(log, options);
   if (error) parts.push(render(headings.error, error));
-  const extras = extractExtras(log, options);
+  const extras = extractExtras(log, options, context);
   if (extras) parts.push(render(headings.extras, redactSensitiveData(extras, redactKeys)));
 }
 
@@ -210,22 +209,29 @@ function sanitizeMessage(message: unknown): string {
   return 'Message is missing';
 }
 
+interface SelectedContext {
+  key: string;
+  value: unknown;
+  redacted: boolean;
+}
+
 /**
  * Извлекает пользовательский контекст из записи pino согласно настройкам транспорта.
  *
  * @param log Исходный лог pino.
  * @param options Нормализованные опции транспорта.
- * @returns Контекст или undefined, если контекст отключён.
+ * @returns Выбранное поле или undefined, если контекст отключён или не найден.
  */
-function extractContext(log: PinoLog, options: NormalizedOptions): unknown {
+function extractContext(log: PinoLog, options: NormalizedOptions): SelectedContext | undefined {
   if (!options.includeContext) {
     return undefined;
   }
   for (const key of options.contextKeys) {
     if (!Object.prototype.hasOwnProperty.call(log, key)) continue;
-    if (options.redactKeys.includes(key.toLowerCase())) return REDACTED_VALUE;
+    if (options.redactKeys.includes(key.toLowerCase()))
+      return { key, value: REDACTED_VALUE, redacted: true };
     const value = log[key];
-    if (value != null) return value;
+    if (value != null) return { key, value, redacted: false };
   }
   return undefined;
 }
@@ -264,33 +270,29 @@ function extractError({ err }: PinoLog, options: NormalizedOptions): unknown {
  *
  * @param log Исходный лог pino.
  * @param options Нормализованные опции транспорта.
+ * @param context Поле, выбранное для секции Context.
  * @returns Объект с дополнительными полями или undefined.
  */
 function extractExtras(
   log: PinoLog,
   options: NormalizedOptions,
+  context: SelectedContext | undefined,
 ): Record<string, unknown> | undefined {
   if (!options.includeExtras) {
     return undefined;
   }
 
-  const explicitKeys = options.extraKeys?.filter((key) => !RESERVED_FIELDS.has(key));
-  if (explicitKeys) {
-    const picked = explicitKeys
-      .map((key) => [key, (log as Record<string, unknown>)[key]] as const)
-      .filter(([, value]) => value !== undefined);
-    if (picked.length === 0) {
-      return undefined;
-    }
-    return Object.fromEntries(picked);
-  }
-
-  const entries = Object.entries(log).filter(([key, value]) => {
-    if (RESERVED_FIELDS.has(key) || options.contextKeys.includes(key)) {
-      return false;
-    }
-    return value !== undefined;
-  });
+  // Не возвращаем отключённый или скрытый контекст через запасные ключи автоматически.
+  const hideAliases = !options.includeContext || context?.redacted;
+  const keys =
+    options.extraKeys ??
+    Object.keys(log).filter((key) =>
+      hideAliases ? !options.contextKeys.includes(key) : key !== context?.key,
+    );
+  const entries = keys
+    .filter((key) => !RESERVED_FIELDS.has(key))
+    .map((key) => [key, key === context?.key ? context.value : log[key]] as const)
+    .filter(([, value]) => value !== undefined);
   if (entries.length === 0) {
     return undefined;
   }
