@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { capture } from './capture';
 it('honours silent even for logs without level', async () => {
   const logs = [{ msg: 'missing' }, { level: 60 }];
@@ -30,4 +30,31 @@ it('skips scalar and array lines without losing the next record', async () => {
   ]);
   expect(sent).toHaveLength(1);
   expect(text).toContain('useful');
+});
+
+it('does not recurse on failed delivery observers', async () => {
+  const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    for (const observer of [
+      () => {
+        throw Error('sync');
+      },
+      async () => {
+        throw Error('async');
+      },
+    ]) {
+      const { sent } = await capture({
+        chatId: [7, 8],
+        onDeliveryError: observer,
+        formatMessage: ({ target }) => {
+          if (target.chatId === 7) throw Error('bad');
+          return { text: 'ok' };
+        },
+      });
+      expect(sent).toHaveLength(1);
+    }
+    expect(stderr).toHaveBeenCalledTimes(2);
+  } finally {
+    stderr.mockRestore();
+  }
 });
