@@ -427,6 +427,16 @@ export function truncateText(
   return { text: `${sliced}${suffix}`, truncated: true };
 }
 
+export function hasMarkdownSyntax(
+  text: string,
+  parseMode: NormalizedOptions['parseMode'] | undefined,
+): boolean {
+  return (
+    (parseMode === 'Markdown' && MARKDOWN_SPECIAL.test(text)) ||
+    (parseMode === 'MarkdownV2' && MARKDOWN_V2_SPECIAL.test(text))
+  );
+}
+
 export function truncateCaption(
   text: string,
   maxLength: number,
@@ -438,11 +448,7 @@ export function truncateCaption(
   const suffix = parseMode === 'MarkdownV2' ? '…' : TRUNCATION_SUFFIX;
   const { text: caption, truncated } = truncateText(text, limit, suffix);
   // Срез мог оборвать разметку или экранирование. Без спецсимволов режим безопасен.
-  if (
-    truncated &&
-    ((parseMode === 'Markdown' && MARKDOWN_SPECIAL.test(caption)) ||
-      (parseMode === 'MarkdownV2' && MARKDOWN_V2_SPECIAL.test(caption)))
-  ) {
+  if (truncated && hasMarkdownSyntax(caption, parseMode)) {
     return { caption, parse_mode: undefined };
   }
   return { caption };

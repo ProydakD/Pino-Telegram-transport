@@ -20,6 +20,47 @@ it.each(['HTML', 'html', 'HtMl'])(
   },
 );
 
+it.each(['Markdown', 'mArKdOwN', 'MarkdownV2'])(
+  'does not parse a %s span cut by the truncation notice',
+  async (parse_mode) => {
+    const text = 'Report: *status unavailable* ' + 'x'.repeat(65);
+    const formatMessage = () => ({ text, extra: { parse_mode } });
+    const short = await capture({ formatMessage, maxMessageLength: 64 });
+    expect(short.text).toHaveLength(64);
+    expect(short.text).toContain('Report: *');
+    expect(short.text).toContain('Сообщение обрезано');
+    expect(short.sent).toMatchObject([{ parse_mode: undefined }]);
+    const full = await capture({ formatMessage, maxMessageLength: text.length });
+    expect(full.sent).toMatchObject([{ text, parse_mode }]);
+  },
+);
+
+it.each(['markdown', 'MarkdownV2'])('sends split %s spans as plain text', async (parse_mode) => {
+  const text = '1234&amp;12345*ok*';
+  const { sent } = await capture({
+    maxMessageLength: 8,
+    splitLongMessages: true,
+    formatMessage: () => ({ text, extra: { parse_mode } }),
+  });
+  expect(sent).toMatchObject([
+    { text: '1234&amp', parse_mode: undefined },
+    { text: ';12345*o', parse_mode: undefined },
+    { text: 'k*', parse_mode: undefined },
+  ]);
+});
+
+it('does not interpret the truncation suffix as MarkdownV2 markup', async () => {
+  const extra = { entities: [{ type: 'bold', offset: 7, length: 6 }] };
+  const { sent } = await capture({
+    parseMode: 'MarkdownV2',
+    maxMessageLength: 9,
+    formatMessage: () => ({ text: 'Report failed', extra }),
+  });
+  expect(sent).toMatchObject([{ text: 'Report...', parse_mode: undefined }]);
+  expect(sent[0]).not.toHaveProperty('entities');
+  expect(extra.entities).toHaveLength(1);
+});
+
 it('truncates and sends with the same formatter-provided parse_mode', async () => {
   const modes = ['HTML', undefined];
   const { sent } = await capture({

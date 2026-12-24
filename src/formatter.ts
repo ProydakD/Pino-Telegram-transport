@@ -1,6 +1,7 @@
 import {
   escapeHtml,
   formatTimestamp,
+  hasMarkdownSyntax,
   redactSensitiveData,
   REDACTED_VALUE,
   truncateCaption,
@@ -77,13 +78,19 @@ export async function buildMessage(
     if (limited.caption !== source) delete fields.caption_entities;
     return { method, text: limited.caption, extra: fields };
   }
-  const message = { method, text: result.text, extra: fields };
-  if (options.splitLongMessages) return message;
-  return ensureMaxLength(
-    message,
-    options.maxMessageLength,
-    resolveMessageParseMode(fields, options.parseMode),
-  );
+
+  let text = result.text;
+  if (text.length > options.maxMessageLength) {
+    const mode = resolveMessageParseMode(fields, options.parseMode);
+    if (!options.splitLongMessages) text = truncateMessage(text, options.maxMessageLength, mode);
+    // Уведомление или граница части могут оборвать Markdown. Не активируем при этом
+    // координаты исходного текста, которые Telegram игнорировал при явном режиме.
+    if (hasMarkdownSyntax(text, mode)) {
+      fields.parse_mode = undefined;
+      delete fields.entities;
+    }
+  }
+  return { method, text, extra: fields };
 }
 
 function readCaptionEntities(value: unknown): unknown[] | undefined {
@@ -291,36 +298,26 @@ function extractExtras(
 }
 
 /**
- * Контролирует длину текста сообщения и добавляет уведомление при усечении.
+ * Усекает длинное сообщение, оставляя место для уведомления, если оно помещается.
  *
- * @param result Результат форматтера.
+ * @param text Исходный текст форматтера.
  * @param maxLength Максимальная длина, допустимая Telegram.
  * @param parseMode Режим разметки, определяющий безопасный способ усечения и notice.
- * @returns Обновлённый результат с учётом ограничений длины.
+ * @returns Текст в пределах лимита.
  */
-function ensureMaxLength(
-  result: FormatMessageResult,
+function truncateMessage(
+  text: string,
   maxLength: number,
   parseMode: NormalizedOptions['parseMode'] | undefined,
-): FormatMessageResult {
-  const { text, extra, method } = result;
+): string {
   const truncate = parseMode === 'HTML' ? truncateHtml : truncateText;
-  const { text: trimmed, truncated } = truncate(text, maxLength);
-  if (!truncated) {
-    return { text: trimmed, extra, method };
-  }
-
   const notice =
     parseMode === 'HTML'
       ? `\n\n<b>Сообщение обрезано из-за ограничения Telegram</b>`
       : `\n\n[Сообщение обрезано из-за ограничения Telegram]`;
 
-  if (notice.length >= maxLength) {
-    return { text: trimmed, extra, method };
-  }
-
-  const { text: finalText } = truncate(text, maxLength - notice.length);
-  return { text: `${finalText}${notice}`, extra, method };
+  const suffix = notice.length < maxLength ? notice : '';
+  return truncate(text, maxLength - suffix.length).text + suffix;
 }
 
 export function resolveMessageParseMode(
