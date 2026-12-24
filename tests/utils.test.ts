@@ -5,6 +5,7 @@ import {
   splitHtml,
   splitText,
   truncateHtml,
+  truncateText,
   waitForDelay,
 } from '../src/utils';
 
@@ -97,4 +98,26 @@ describe('waitForDelay', () => {
       vi.useRealTimers();
     }
   });
+});
+
+it('keeps Unicode scalars intact at plain text boundaries', () => {
+  expect(splitText('😀a🚀', 1)).toEqual(['😀', 'a', '🚀']);
+  expect(splitText('a😀bc', 2)).toEqual(['a', '😀', 'bc']);
+  expect(truncateText('a😀bcdef', 5).text).toBe('a...');
+});
+
+it('does not send an empty tag pair before the HTML fallback', () => {
+  expect(splitHtml('<b>1234&amp;5678</b>', 7)).toEqual(['...']);
+});
+
+it('preserves adjacent HTML blocks when the closing stack changes', () => {
+  const s = '<b>😀abc&amp;def</b><i>abc😀xyz</i>';
+  for (let width = 12; width < 26; width++) {
+    const parts = splitHtml(s, width);
+    for (const part of parts) {
+      expect(part.length).toBeLessThanOrEqual(width);
+      expect(Buffer.from(part).toString()).toBe(part);
+    }
+    expect(parts.join('').replace(/<\/i><i>|<\/b><b>/g, '')).toBe(s);
+  }
 });

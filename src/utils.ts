@@ -13,6 +13,7 @@ import { parseProxyUrl, ProxyConfigurationError } from './telegram-http';
 
 const TELEGRAM_BASE_URL = 'https://api.telegram.org';
 const DEFAULT_CONTEXT_KEYS = ['context', 'ctx'];
+export const MAX_CAPTION_LENGTH = 1024;
 const DEFAULT_MAX_LENGTH = 4096;
 const DEFAULT_MIN_DELAY = 100;
 const DEFAULT_HEADINGS = Object.freeze({
@@ -41,7 +42,7 @@ const DEFAULT_REDACT_KEYS = Object.freeze([
   'cookie',
   'apikey',
 ]);
-const REDACTED_VALUE = '[REDACTED]';
+export const REDACTED_VALUE = '[REDACTED]';
 
 const PINO_LEVEL_VALUES = Object.freeze({
   trace: 10,
@@ -72,8 +73,8 @@ export function normalizeOptions(options: TelegramTransportOptions): NormalizedD
     throw new Error('Опции транспорта должны быть объектом');
   }
 
-  const { botToken } = options;
-  if (!botToken || typeof botToken !== 'string') {
+  const botToken = typeof options.botToken === 'string' ? options.botToken.trim() : '';
+  if (!botToken) {
     throw createConfigurationError('Необходимо указать botToken', 'MISSING_BOT_TOKEN');
   }
 
@@ -87,6 +88,8 @@ export function normalizeOptions(options: TelegramTransportOptions): NormalizedD
     throw new ProxyConfigurationError('proxyUrl нельзя использовать вместе с send');
   }
   const parseMode = options.parseMode ?? 'HTML';
+  if (parseMode !== 'HTML' && parseMode !== 'Markdown' && parseMode !== 'MarkdownV2')
+    throw new Error('Неизвестный parseMode');
   const includeContext = options.includeContext ?? true;
   const contextKeys = Array.isArray(options.contextKeys)
     ? options.contextKeys
@@ -94,9 +97,33 @@ export function normalizeOptions(options: TelegramTransportOptions): NormalizedD
       ? [options.contextKeys]
       : DEFAULT_CONTEXT_KEYS;
 
+  if (!contextKeys.every((key) => typeof key === 'string'))
+    throw new Error('contextKeys должен содержать строки');
+  if (
+    options.extraKeys != null &&
+    (!Array.isArray(options.extraKeys) ||
+      !options.extraKeys.every((key) => typeof key === 'string'))
+  )
+    throw new Error('extraKeys должен быть массивом строк');
+  const maxMessageLength = options.maxMessageLength ?? DEFAULT_MAX_LENGTH;
+  if (!Number.isSafeInteger(maxMessageLength) || maxMessageLength < 1) {
+    throw new Error('maxMessageLength должен быть положительным целым числом');
+  }
   const minLevel = resolveMinLevel(options.minLevel);
 
+  for (const name of [
+    'retryAttempts',
+    'retryInitialDelay',
+    'retryMaxDelay',
+    'retryBackoffFactor',
+    'minDelayBetweenMessages',
+  ] as const) {
+    if (options[name] != null && !Number.isFinite(options[name]))
+      throw new Error(name + ' должен быть конечным числом');
+  }
   const retryAttempts = Math.max(1, Math.floor(options.retryAttempts ?? DEFAULT_RETRY_ATTEMPTS));
+  if (!Number.isSafeInteger(retryAttempts))
+    throw new Error('retryAttempts вне безопасного диапазона');
   const retryInitialDelay = Math.max(0, options.retryInitialDelay ?? DEFAULT_RETRY_INITIAL_DELAY);
   const retryBackoffFactor = Math.max(1, options.retryBackoffFactor ?? DEFAULT_RETRY_BACKOFF);
   const retryMaxDelay = Math.max(
@@ -107,6 +134,12 @@ export function normalizeOptions(options: TelegramTransportOptions): NormalizedD
   const maxQueueSize = normalizeMaxQueueSize(options.maxQueueSize);
   const overflowStrategy = normalizeOverflowStrategy(options.overflowStrategy);
   const dedupWindowMs = normalizeDedupWindowMs(options.dedupWindowMs);
+  const { dedupMaxEntries } = options;
+  if (
+    dedupMaxEntries !== undefined &&
+    (!Number.isSafeInteger(dedupMaxEntries) || dedupMaxEntries < 1)
+  )
+    throw new Error('dedupMaxEntries должен быть положительным целым числом');
   const redactKeys = normalizeRedactKeys(options.redactKeys);
   const formatPreset = normalizeFormatPreset(options.formatPreset);
 
@@ -117,15 +150,18 @@ export function normalizeOptions(options: TelegramTransportOptions): NormalizedD
     parseMode,
     disableNotification: options.disableNotification ?? false,
     disableWebPagePreview: options.disableWebPagePreview ?? true,
+    includeTimestamp: options.includeTimestamp ?? true,
+    includeErrorStack: options.includeErrorStack ?? true,
     includeContext,
-    contextKeys,
+    contextKeys: [...contextKeys],
     includeExtras: options.includeExtras ?? DEFAULT_INCLUDE_EXTRAS,
-    extraKeys: options.extraKeys,
+    extraKeys: options.extraKeys?.slice(),
     redactKeys,
-    maxMessageLength: options.maxMessageLength ?? DEFAULT_MAX_LENGTH,
+    maxMessageLength,
     splitLongMessages: options.splitLongMessages ?? false,
     dedupWindowMs,
-    minDelayBetweenMessages: options.minDelayBetweenMessages ?? DEFAULT_MIN_DELAY,
+    dedupMaxEntries,
+    minDelayBetweenMessages: Math.max(0, options.minDelayBetweenMessages ?? DEFAULT_MIN_DELAY),
     minLevel,
     maxQueueSize,
     overflowStrategy,
@@ -153,10 +189,10 @@ export function normalizeOptions(options: TelegramTransportOptions): NormalizedD
  */
 function normalizeTargets(options: TelegramTransportOptions): NormalizedTelegramChatTarget[] {
   const raw = Array.isArray(options.chatId) ? options.chatId : [options.chatId];
-  const threadId = coerceThreadId((options as unknown as { threadId?: unknown }).threadId);
+  const threadId = coerceThreadId(options.threadId);
 
   return raw
-    .map((entry) => normalizeTarget(entry as RawChatTarget, threadId))
+    .map((entry) => normalizeTarget(entry, threadId))
     .filter((target): target is NormalizedTelegramChatTarget => Boolean(target));
 }
 
@@ -171,25 +207,11 @@ function normalizeTarget(
   entry: RawChatTarget,
   defaultThread?: number,
 ): NormalizedTelegramChatTarget | null {
-  if (typeof entry === 'number' || typeof entry === 'string') {
-    return {
-      chatId: entry,
-      threadId: defaultThread,
-    };
-  }
-
-  if (!entry || typeof entry !== 'object') {
-    return null;
-  }
-
-  const { chatId, threadId, minLevel } = entry as TelegramChatTarget & {
-    threadId?: unknown;
-    minLevel?: TelegramChatTarget['minLevel'];
-  };
-  if (chatId === undefined || chatId === null) {
-    return null;
-  }
-
+  if (entry == null) return null;
+  const target = typeof entry === 'object' ? entry : { chatId: entry };
+  const { threadId, minLevel } = target;
+  const chatId = typeof target.chatId === 'string' ? target.chatId.trim() : target.chatId;
+  if (typeof chatId === 'string' ? !chatId : !Number.isSafeInteger(chatId)) return null;
   return {
     chatId,
     threadId: coerceThreadId(threadId) ?? defaultThread,
@@ -260,12 +282,8 @@ function normalizeRequestTimeoutMs(value: TelegramTransportOptions['requestTimeo
   if (value === undefined || value === null) {
     return DEFAULT_REQUEST_TIMEOUT_MS;
   }
-  if (typeof value !== 'number' || Number.isNaN(value)) {
-    throw new Error('requestTimeoutMs должен быть числом');
-  }
-  if (!Number.isFinite(value)) {
-    return 0;
-  }
+  if (!Number.isFinite(value)) throw new Error('requestTimeoutMs должен быть конечным числом');
+  if (value > 2 ** 31 - 1) throw new Error('requestTimeoutMs превышает предел одного таймера');
   return Math.max(0, Math.trunc(value));
 }
 
@@ -373,6 +391,14 @@ export function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
+function safeTextEnd(text: string, end: number): number {
+  const previous = text.charCodeAt(end - 1);
+  const next = text.charCodeAt(end);
+  return previous >= 0xd800 && previous <= 0xdbff && next >= 0xdc00 && next <= 0xdfff
+    ? end - 1
+    : end;
+}
+
 /**
  * Обрезает plain-text строку до заданной длины, добавляя многоточие при необходимости.
  *
@@ -393,7 +419,7 @@ export function truncateText(
   if (maxLength <= TRUNCATION_SUFFIX.length) {
     return { text: TRUNCATION_SUFFIX.slice(0, maxLength), truncated: true };
   }
-  const sliced = text.slice(0, maxLength - TRUNCATION_SUFFIX.length);
+  const sliced = text.slice(0, safeTextEnd(text, maxLength - TRUNCATION_SUFFIX.length));
   return { text: `${sliced}${TRUNCATION_SUFFIX}`, truncated: true };
 }
 
@@ -466,8 +492,11 @@ export function splitText(text: string, maxLength: number): string[] {
   let index = 0;
 
   while (index < text.length) {
-    parts.push(text.slice(index, index + maxLength));
-    index += maxLength;
+    const end = safeTextEnd(text, index + maxLength);
+    // При лимите 1 не разрываем единственную кодовую точку из двух единиц UTF-16.
+    const next = end > index ? end : index + 2;
+    parts.push(text.slice(index, next));
+    index = next;
   }
 
   return parts;
@@ -488,50 +517,33 @@ export function splitHtml(text: string, maxLength: number): string[] {
     return [text];
   }
 
-  const tokens = tokenizeHtml(text);
   const parts: string[] = [];
   let openTags: HtmlOpenTag[] = [];
   let currentPart = '';
-  let currentPartHasTokens = false;
-  let index = 0;
-
-  while (index < tokens.length) {
-    if (!currentPart) {
-      currentPart = buildOpeningTags(openTags);
-      currentPartHasTokens = false;
-    }
-
-    const token = tokens[index];
+  let hasContent = false;
+  let closing = '';
+  let offset = 0;
+  for (const token of tokenizeHtml(text)) {
     const nextOpenTags = updateOpenTags(openTags, token);
-    const candidate = `${currentPart}${token.value}${buildClosingTags(nextOpenTags)}`;
-
-    if (candidate.length <= maxLength) {
-      currentPart += token.value;
-      currentPartHasTokens = true;
-      openTags = nextOpenTags;
-      index += 1;
-      continue;
+    const nextClosing = nextOpenTags === openTags ? closing : buildClosingTags(nextOpenTags);
+    const required = token.value.length + nextClosing.length;
+    if (currentPart.length + required > maxLength && hasContent) {
+      parts.push(currentPart + closing);
+      currentPart = buildOpeningTags(openTags);
+      hasContent = false;
     }
-
-    if (currentPartHasTokens) {
-      parts.push(`${currentPart}${buildClosingTags(openTags)}`);
-      currentPart = '';
-      currentPartHasTokens = false;
-      continue;
+    if (currentPart.length + required > maxLength) {
+      const remaining = buildOpeningTags(openTags) + text.slice(offset);
+      parts.push(truncateHtml(remaining, maxLength).text);
+      return parts;
     }
-
-    const remainingHtml = `${buildOpeningTags(openTags)}${tokens
-      .slice(index)
-      .map((item) => item.value)
-      .join('')}`;
-    parts.push(truncateHtml(remainingHtml, maxLength).text);
-    return parts;
+    currentPart += token.value;
+    if (token.kind !== 'tag') hasContent = true;
+    openTags = nextOpenTags;
+    closing = nextClosing;
+    offset += token.value.length;
   }
-
-  if (currentPartHasTokens || parts.length === 0) {
-    parts.push(`${currentPart}${buildClosingTags(openTags)}`);
-  }
-
+  if (hasContent || parts.length === 0) parts.push(currentPart + closing);
   return parts;
 }
 
@@ -633,21 +645,20 @@ interface HtmlOpenTag {
   value: string;
 }
 
-function tokenizeHtml(text: string): HtmlToken[] {
-  const tokens: HtmlToken[] = [];
+function* tokenizeHtml(text: string): Generator<HtmlToken> {
   let index = 0;
 
   while (index < text.length) {
     const tagToken = readHtmlTagToken(text, index);
     if (tagToken) {
-      tokens.push(tagToken);
+      yield tagToken;
       index += tagToken.value.length;
       continue;
     }
 
     const entityToken = readHtmlEntityToken(text, index);
     if (entityToken) {
-      tokens.push(entityToken);
+      yield entityToken;
       index += entityToken.value.length;
       continue;
     }
@@ -658,14 +669,9 @@ function tokenizeHtml(text: string): HtmlToken[] {
     }
 
     const value = String.fromCodePoint(codePoint);
-    tokens.push({
-      kind: 'text',
-      value,
-    });
+    yield { kind: 'text', value };
     index += value.length;
   }
-
-  return tokens;
 }
 
 function readHtmlTagToken(text: string, index: number): HtmlToken | undefined {
@@ -713,13 +719,13 @@ function readHtmlEntityToken(text: string, index: number): HtmlToken | undefined
     return undefined;
   }
 
-  const closingIndex = text.indexOf(';', index + 1);
+  const closingIndex = text.slice(index, index + 32).indexOf(';');
   if (closingIndex === -1) {
     return undefined;
   }
 
-  const value = text.slice(index, closingIndex + 1);
-  if (value.length > 32 || !HTML_ENTITY_PATTERN.test(value)) {
+  const value = text.slice(index, index + closingIndex + 1);
+  if (!HTML_ENTITY_PATTERN.test(value)) {
     return undefined;
   }
 

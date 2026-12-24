@@ -1,7 +1,9 @@
 import {
   escapeHtml,
+  MAX_CAPTION_LENGTH,
   formatTimestamp,
   redactSensitiveData,
+  REDACTED_VALUE,
   truncateHtml,
   truncateText,
 } from './utils';
@@ -47,7 +49,18 @@ export async function buildMessage(
     return result;
   }
 
-  return ensureMaxLength(result, options.maxMessageLength, options.parseMode);
+  if (result.method === 'sendPhoto' || result.method === 'sendDocument') {
+    const source = typeof result.extra?.caption === 'string' ? result.extra.caption : result.text;
+    const mode = resolveMessageParseMode(result.extra, options.parseMode);
+    const truncate = mode === 'HTML' ? truncateHtml : truncateText;
+    const { text } = truncate(source, Math.min(options.maxMessageLength, MAX_CAPTION_LENGTH));
+    return { ...result, text, extra: { ...result.extra, caption: text } };
+  }
+  return ensureMaxLength(
+    result,
+    options.maxMessageLength,
+    resolveMessageParseMode(result.extra, options.parseMode),
+  );
 }
 
 /**
@@ -64,32 +77,15 @@ export function buildDefaultMessage(
   const { log } = input;
   const levelLabel = resolveLevel(log.level);
   const levelIcon = LEVEL_ICONS[levelLabel] ?? '';
-  const timestamp = formatTimestamp(log.time);
-  const message = sanitizeMessage(log.msg ?? 'Message is missing');
+  const message = sanitizeMessage(log.msg);
   const headings = options.headings;
 
   const header = `${levelIcon ? `${levelIcon} ` : ''}${levelLabel} — <b>${message}</b>`;
-  const parts: string[] = [header, `<b>${escapeHtml(headings.time)}:</b> ${escapeHtml(timestamp)}`];
+  const parts = [header];
+  if (options.includeTimestamp !== false)
+    parts.push(`<b>${escapeHtml(headings.time)}:</b> ${escapeHtml(formatTimestamp(log.time))}`);
 
-  const context = extractContext(log, options);
-  if (context) {
-    parts.push(
-      formatContextBlock(headings.context, redactSensitiveData(context, options.redactKeys)),
-    );
-  }
-
-  const errorBlock = formatError(log, headings, options);
-  if (errorBlock) {
-    parts.push(errorBlock);
-  }
-
-  const extras = extractExtras(log, options);
-  if (extras) {
-    parts.push(
-      formatContextBlock(headings.extras, redactSensitiveData(extras, options.redactKeys)),
-    );
-  }
-
+  appendLogSections(parts, log, options, formatContextBlock);
   const textContent = parts.join('\n');
   return { text: textContent, extra: {} };
 }
@@ -108,33 +104,30 @@ export function buildCompactMessage(
   const { log } = input;
   const levelLabel = resolveLevel(log.level);
   const levelIcon = LEVEL_ICONS[levelLabel] ?? '';
-  const timestamp = formatTimestamp(log.time);
-  const message = sanitizeMessage(log.msg ?? 'Message is missing');
-  const headings = options.headings;
-
-  const header = `${levelIcon ? `${levelIcon} ` : ''}${levelLabel} ${escapeHtml(timestamp)} ${message}`;
+  const message = sanitizeMessage(log.msg);
+  const timestamp =
+    options.includeTimestamp === false ? '' : ` ${escapeHtml(formatTimestamp(log.time))}`;
+  const header = `${levelIcon ? `${levelIcon} ` : ''}${levelLabel}${timestamp} ${message}`;
   const parts: string[] = [header];
 
-  const context = extractContext(log, options);
-  if (context) {
-    parts.push(
-      formatCompactBlock(headings.context, redactSensitiveData(context, options.redactKeys)),
-    );
-  }
-
-  const errorBlock = formatCompactError(log, headings, options);
-  if (errorBlock) {
-    parts.push(errorBlock);
-  }
-
-  const extras = extractExtras(log, options);
-  if (extras) {
-    parts.push(
-      formatCompactBlock(headings.extras, redactSensitiveData(extras, options.redactKeys)),
-    );
-  }
-
+  appendLogSections(parts, log, options, formatCompactBlock);
   return { text: parts.join('\n'), extra: {} };
+}
+
+function appendLogSections(
+  parts: string[],
+  log: PinoLog,
+  options: NormalizedOptions,
+  render: typeof formatContextBlock,
+): void {
+  const { headings, redactKeys } = options;
+  const context = extractContext(log, options);
+  if (context != null)
+    parts.push(render(headings.context, redactSensitiveData(context, redactKeys)));
+  const error = extractError(log, options);
+  if (error) parts.push(render(headings.error, error));
+  const extras = extractExtras(log, options);
+  if (extras) parts.push(render(headings.extras, redactSensitiveData(extras, redactKeys)));
 }
 
 /**
@@ -144,7 +137,7 @@ export function buildCompactMessage(
  * @returns Название уровня в верхнем регистре.
  */
 function resolveLevel(level?: number): string {
-  if (!level) {
+  if (typeof level !== 'number' || !Number.isFinite(level)) {
     return 'INFO';
   }
   return LEVEL_LABELS[level] ?? `LEVEL ${level}`;
@@ -156,8 +149,10 @@ function resolveLevel(level?: number): string {
  * @param message Исходное сообщение лога.
  * @returns Подготовленная строка для отправки в Telegram.
  */
-function sanitizeMessage(message: string): string {
-  return escapeHtml(message);
+function sanitizeMessage(message: unknown): string {
+  if (typeof message === 'string') return escapeHtml(message);
+  if (typeof message === 'number' || typeof message === 'boolean') return String(message);
+  return 'Message is missing';
 }
 
 /**
@@ -172,8 +167,8 @@ function extractContext(log: PinoLog, options: NormalizedOptions): unknown {
     return undefined;
   }
   for (const key of options.contextKeys) {
-    if (key in log) {
-      return (log as Record<string, unknown>)[key];
+    if (Object.prototype.hasOwnProperty.call(log, key)) {
+      return options.redactKeys.includes(key.toLowerCase()) ? REDACTED_VALUE : log[key];
     }
   }
   return undefined;
@@ -197,44 +192,15 @@ function formatCompactBlock(title: string, value: unknown): string {
   return `<pre>${escapeHtml(title)}=${safeValue}</pre>`;
 }
 
-/**
- * Собирает информацию об ошибке из поля err записи pino.
- *
- * @param log Исходный лог pino.
- * @param headings Пользовательские заголовки форматтера.
- * @param options Нормализованные опции транспорта.
- * @returns Готовый HTML-блок или undefined, если err отсутствует.
- */
-function formatError(
-  log: PinoLog,
-  headings: NormalizedOptions['headings'],
-  options: NormalizedOptions,
-): string | undefined {
-  const err = log.err as Record<string, unknown> | undefined;
-  if (!err) {
-    return undefined;
-  }
-  const payload = {
-    message: err.message,
-    stack: err.stack,
-  };
-  return formatContextBlock(headings.error, redactSensitiveData(payload, options.redactKeys));
-}
-
-function formatCompactError(
-  log: PinoLog,
-  headings: NormalizedOptions['headings'],
-  options: NormalizedOptions,
-): string | undefined {
-  const err = log.err as Record<string, unknown> | undefined;
-  if (!err) {
-    return undefined;
-  }
-  const payload = {
-    message: err.message,
-    stack: err.stack,
-  };
-  return formatCompactBlock(headings.error, redactSensitiveData(payload, options.redactKeys));
+function extractError({ err }: PinoLog, options: NormalizedOptions): unknown {
+  if (!err) return undefined;
+  if (options.redactKeys.includes('err')) return REDACTED_VALUE;
+  const message = typeof err === 'string' ? err : err.message;
+  const stack =
+    typeof err === 'string' || options.includeErrorStack === false ? undefined : err.stack;
+  if (message === undefined && stack === undefined) return undefined;
+  const payload = { message, stack };
+  return redactSensitiveData(payload, options.redactKeys);
 }
 
 /**
@@ -253,7 +219,7 @@ function extractExtras(
   }
 
   const explicitKeys = options.extraKeys?.filter((key) => !RESERVED_FIELDS.has(key));
-  if (explicitKeys && explicitKeys.length > 0) {
+  if (explicitKeys) {
     const picked = explicitKeys
       .map((key) => [key, (log as Record<string, unknown>)[key]] as const)
       .filter(([, value]) => value !== undefined);
@@ -264,7 +230,7 @@ function extractExtras(
   }
 
   const entries = Object.entries(log).filter(([key, value]) => {
-    if (RESERVED_FIELDS.has(key)) {
+    if (RESERVED_FIELDS.has(key) || options.contextKeys.includes(key)) {
       return false;
     }
     return value !== undefined;
@@ -306,4 +272,12 @@ function ensureMaxLength(
 
   const { text: finalText } = truncate(text, maxLength - notice.length);
   return { text: `${finalText}${notice}`, extra, method };
+}
+
+export function resolveMessageParseMode(
+  extra: FormatMessageResult['extra'],
+  fallback: NormalizedOptions['parseMode'],
+): NormalizedOptions['parseMode'] {
+  const mode = extra?.parse_mode;
+  return mode === 'HTML' || mode === 'Markdown' || mode === 'MarkdownV2' ? mode : fallback;
 }

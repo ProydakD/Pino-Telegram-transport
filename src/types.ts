@@ -80,6 +80,10 @@ export interface TelegramTransportOptions {
   disableNotification?: boolean;
   /** Запрет предпросмотра ссылок (только для sendMessage). */
   disableWebPagePreview?: boolean;
+  /** Добавлять время в заголовок или отдельную строку. */
+  includeTimestamp?: boolean;
+  /** Добавлять stack в блок ошибки. */
+  includeErrorStack?: boolean;
   /** Включать ли пользовательский контекст. */
   includeContext?: boolean;
   /** Ключи, из которых извлекается контекст. */
@@ -96,6 +100,8 @@ export interface TelegramTransportOptions {
   splitLongMessages?: boolean;
   /** Окно подавления одинаковых текстовых сообщений (мс). 0 отключает dedup. */
   dedupWindowMs?: number;
+  /** Максимум ключей в окне. При заполнении удаляется самая ранняя доставка. */
+  dedupMaxEntries?: number;
   /** Минимальный интервал между сообщениями в одном чате (мс). */
   minDelayBetweenMessages?: number;
   /** Минимальный уровень логов для отправки (число или название уровня Pino). */
@@ -172,6 +178,8 @@ export interface NormalizedOptions {
   parseMode: 'HTML' | 'Markdown' | 'MarkdownV2';
   disableNotification: boolean;
   disableWebPagePreview: boolean;
+  includeTimestamp?: boolean;
+  includeErrorStack?: boolean;
   includeContext: boolean;
   contextKeys: string[];
   includeExtras: boolean;
@@ -180,6 +188,7 @@ export interface NormalizedOptions {
   maxMessageLength: number;
   splitLongMessages: boolean;
   dedupWindowMs: number;
+  dedupMaxEntries?: number;
   minDelayBetweenMessages: number;
   minLevel: number;
   maxQueueSize: number;

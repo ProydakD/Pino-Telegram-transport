@@ -1,7 +1,8 @@
+import { normalizeBinaryFile } from './media';
 import { StringDecoder } from 'node:string_decoder';
 import { Writable } from 'node:stream';
 import { inspect } from 'node:util';
-import { buildMessage } from './formatter';
+import { buildMessage, resolveMessageParseMode } from './formatter';
 import { RateLimiter, TaskQueue } from './rate-limiter';
 import { createTextMessageDedupKey, TextMessageDeduper } from './text-message-deduper';
 import { normalizeOptions, splitHtml, splitText } from './utils';
@@ -24,7 +25,11 @@ import {
 import { TelegramClient, TelegramDeliveryError } from './telegram-client';
 import { ProxyConfigurationError, redactTelegramDiagnostic } from './telegram-http';
 
+export type { PinoLevelName, FormatterHeadings, TelegramFormatPreset } from './types';
+export type { MediaFormatterOptions } from './presets';
 export type {
+  PinoLog,
+  TelegramChatTarget,
   TelegramTransportOptions,
   FormatMessageInput,
   FormatMessageResult,
@@ -80,7 +85,10 @@ export default function telegramTransport(options: TelegramTransportOptions) {
 
   const client = new TelegramClient(normalized);
   const rateLimiter = new RateLimiter();
-  const deduper = new TextMessageDeduper({ windowMs: normalized.dedupWindowMs });
+  const deduper = new TextMessageDeduper({
+    windowMs: normalized.dedupWindowMs,
+    maxEntries: normalized.dedupMaxEntries,
+  });
   const queue = new TaskQueue({
     maxSize: normalized.maxQueueSize,
     overflowStrategy: normalized.overflowStrategy,
@@ -88,41 +96,22 @@ export default function telegramTransport(options: TelegramTransportOptions) {
 
   const decoder = new StringDecoder('utf8');
   let pendingText = '';
-  let activeWrites = 0;
+  let isWriting = false;
+  const writeWaiters: Array<() => void> = [];
 
   const stream = new Writable({
     highWaterMark: TRANSPORT_HIGH_WATER_MARK,
     destroy(error, callback) {
       // При end() очередь уже обработана в final; при destroy() отменяем ожидания и запрос.
       client.close();
+      notifyWriteWaiters();
       callback(error);
     },
     write(chunk, _encoding, callback) {
-      activeWrites += 1;
-      void consumeChunk(chunk, false)
-        .then(() => {
-          activeWrites -= 1;
-          callback();
-        })
-        .catch((error) => {
-          activeWrites -= 1;
-          handleError(error);
-          callback();
-        });
+      writeChunk(chunk, false, callback);
     },
     final(callback) {
-      activeWrites += 1;
-      void consumeChunk(Buffer.alloc(0), true)
-        .then(() => queue.onIdle())
-        .then(() => {
-          activeWrites -= 1;
-          callback();
-        })
-        .catch((error) => {
-          activeWrites -= 1;
-          handleError(error);
-          callback();
-        });
+      writeChunk(Buffer.alloc(0), true, callback);
     },
   }) as FlushableTransportStream;
 
@@ -149,65 +138,50 @@ export default function telegramTransport(options: TelegramTransportOptions) {
       pendingText += decoder.end();
     }
 
-    const lines = extractLines(flushRemainder);
-
-    const pendingLineTasks: Promise<void>[] = [];
-    for (const line of lines) {
-      pendingLineTasks.push(processLine(line));
+    for (const line of extractLines(flushRemainder)) {
+      if (client.signal.aborted) break;
+      if (!/\S/.test(line)) continue;
+      const log = parseLog(line);
+      if (!log || !shouldProcessLog(log)) continue;
+      const task = queue.push(() => processLog(log));
+      void task.done.catch((error) => handleError(error));
+      if (normalized.overflowStrategy === 'block') await task.ready;
     }
-
-    if (pendingLineTasks.length > 0) {
-      await Promise.all(pendingLineTasks);
-    }
+    await queue.onIdle();
   }
 
-  function extractLines(flushRemainder: boolean): string[] {
-    const lines: string[] = [];
-    let newlineIndex = pendingText.indexOf('\n');
-
-    while (newlineIndex >= 0) {
-      lines.push(trimTrailingCarriageReturn(pendingText.slice(0, newlineIndex)));
-      pendingText = pendingText.slice(newlineIndex + 1);
-      newlineIndex = pendingText.indexOf('\n');
+  function* extractLines(flushRemainder: boolean): Generator<string> {
+    let newline: number;
+    while ((newline = pendingText.indexOf('\n')) >= 0) {
+      const line = pendingText.slice(0, newline);
+      pendingText = pendingText.slice(newline + 1);
+      yield trimTrailingCarriageReturn(line);
     }
-
-    if (flushRemainder && pendingText.length > 0) {
-      lines.push(trimTrailingCarriageReturn(pendingText));
+    if (flushRemainder && pendingText) {
+      const tail = pendingText;
       pendingText = '';
+      yield trimTrailingCarriageReturn(tail);
     }
-
-    return lines;
   }
 
-  async function processLine(line: string): Promise<void> {
-    if (line.length === 0) {
-      return;
-    }
+  function notifyWriteWaiters(): void {
+    for (const resolve of writeWaiters.splice(0)) resolve();
+  }
 
-    const log = parseLog(line);
-    if (!log) {
-      return;
-    }
-    if (!shouldProcessLog(log)) {
-      return;
-    }
-
-    const queuedTask = queue.push(async () => {
-      await processLog(log);
-    });
-
-    await queuedTask.done;
+  function writeChunk(chunk: string | Buffer, final: boolean, callback: () => void): void {
+    isWriting = true;
+    void consumeChunk(chunk, final)
+      .catch((error) => handleError(error))
+      .then(() => {
+        isWriting = false;
+        notifyWriteWaiters();
+        callback();
+      });
   }
 
   async function waitForTransportIdle(): Promise<void> {
-    while (activeWrites > 0 || stream.writableLength > 0 || stream.writableNeedDrain) {
-      await waitForNextTurn();
-    }
-
-    await queue.onIdle();
-
-    if (activeWrites > 0 || stream.writableLength > 0 || stream.writableNeedDrain) {
-      await waitForTransportIdle();
+    while (!stream.destroyed && (isWriting || stream.writableLength > 0)) {
+      await new Promise<void>((resolve) => writeWaiters.push(resolve));
     }
   }
 
@@ -223,18 +197,20 @@ export default function telegramTransport(options: TelegramTransportOptions) {
         continue;
       }
 
-      const message = await buildMessage({ log, target, options: normalized }, normalized);
-      if (client.signal.aborted) return;
       let requests: TelegramRequest[];
-
+      let dedupKey: string | undefined;
       try {
+        const message = await buildMessage({ log, target, options: normalized }, normalized);
+        if (client.signal.aborted) return;
         requests = buildRequests(target, message);
+        if (normalized.dedupWindowMs > 0)
+          dedupKey = createTextMessageDedupKey(log, target, requests);
       } catch (error) {
+        if (client.signal.aborted) return;
         handleError(error);
         continue;
       }
 
-      const dedupKey = createTextMessageDedupKey(log, target, requests);
       if (deduper.shouldSuppress(dedupKey)) {
         continue;
       }
@@ -262,6 +238,7 @@ export default function telegramTransport(options: TelegramTransportOptions) {
     }
   }
   function shouldProcessLog(log: PinoLog): boolean {
+    if (normalized.minLevel === Infinity) return false;
     if (!Number.isFinite(log.level)) {
       return true;
     }
@@ -269,6 +246,7 @@ export default function telegramTransport(options: TelegramTransportOptions) {
   }
 
   function shouldSendToTarget(log: PinoLog, target: TelegramChatTarget): boolean {
+    if (target.minLevel === Infinity) return false;
     if (!Number.isFinite(log.level)) {
       return true;
     }
@@ -289,7 +267,12 @@ export default function telegramTransport(options: TelegramTransportOptions) {
    */
   function handleError(error: unknown, request?: TelegramRequest) {
     if (normalized.onDeliveryError) {
-      normalized.onDeliveryError(error, request?.payload, request?.method);
+      try {
+        const result = normalized.onDeliveryError(error, request?.payload, request?.method);
+        void Promise.resolve(result).catch(reportObserverError);
+      } catch {
+        reportObserverError();
+      }
       return;
     }
 
@@ -322,7 +305,7 @@ export default function telegramTransport(options: TelegramTransportOptions) {
 
     switch (method) {
       case 'sendMessage': {
-        const parseMode = resolveMessageParseMode(extra);
+        const parseMode = resolveMessageParseMode(extra, normalized.parseMode);
         const textParts =
           normalized.splitLongMessages && message.text.length > normalized.maxMessageLength
             ? splitMessageText(message.text, normalized.maxMessageLength, parseMode)
@@ -394,16 +377,6 @@ export default function telegramTransport(options: TelegramTransportOptions) {
     return base;
   }
 
-  function resolveMessageParseMode(
-    extra: Record<string, unknown>,
-  ): TelegramBasePayload['parse_mode'] {
-    const parseMode = extra.parse_mode;
-    if (parseMode === 'HTML' || parseMode === 'Markdown' || parseMode === 'MarkdownV2') {
-      return parseMode;
-    }
-    return normalized.parseMode;
-  }
-
   function splitMessageText(
     text: string,
     maxLength: number,
@@ -414,6 +387,10 @@ export default function telegramTransport(options: TelegramTransportOptions) {
     }
     return splitText(text, maxLength);
   }
+}
+
+function reportObserverError(): void {
+  console.error('[pino-telegram] Ошибка обработчика onDeliveryError');
 }
 
 function shouldFailOnInitError(options: TelegramTransportOptions): boolean {
@@ -449,90 +426,7 @@ function normalizeMediaValue(
     const trimmed = value.trim();
     return trimmed.length > 0 ? trimmed : undefined;
   }
-  if (isTelegramInputFileValue(value)) {
-    return {
-      data: toUint8Array(value.data),
-      filename: value.filename,
-      contentType: value.contentType,
-    };
-  }
-  if (isBinaryLike(value)) {
-    return {
-      data: toUint8Array(value),
-      filename: defaultFilename(field),
-      contentType: defaultContentType(field),
-    };
-  }
-  return undefined;
-}
-
-/**
- * Проверяет, соответствует ли значение ожиданиям TelegramInputFile.
- *
- * @param value Произвольное значение из форматтера.
- * @returns True, если значение похоже на объект TelegramInputFile.
- */
-function isTelegramInputFileValue(value: unknown): value is TelegramInputFile {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'data' in value &&
-    isBinaryLike((value as TelegramInputFile).data)
-  );
-}
-
-interface SerializedBuffer {
-  type: 'Buffer';
-  data: number[];
-}
-
-function isSerializedBuffer(value: unknown): value is SerializedBuffer {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    (value as { type?: unknown }).type === 'Buffer' &&
-    Array.isArray((value as { data?: unknown }).data)
-  );
-}
-
-/**
- * Определяет, можно ли трактовать значение как бинарное содержимое.
- *
- * @param value Проверяемое значение.
- * @returns True, если значение представляет Buffer, Uint8Array, ArrayBuffer или сериализованный Buffer.
- */
-function isBinaryLike(
-  value: unknown,
-): value is Buffer | Uint8Array | ArrayBuffer | SerializedBuffer {
-  if (typeof Buffer !== 'undefined' && Buffer.isBuffer(value)) {
-    return true;
-  }
-  if (value instanceof Uint8Array || value instanceof ArrayBuffer) {
-    return true;
-  }
-  return isSerializedBuffer(value);
-}
-
-/**
- * Приводит разные бинарные контейнеры к Uint8Array.
- *
- * @param data Исходные бинарные данные.
- * @returns Uint8Array с содержимым исходного значения.
- */
-function toUint8Array(data: Buffer | Uint8Array | ArrayBuffer | SerializedBuffer): Uint8Array {
-  if (typeof Buffer !== 'undefined' && Buffer.isBuffer(data)) {
-    return new Uint8Array(data);
-  }
-  if (data instanceof Uint8Array) {
-    return data;
-  }
-  if (data instanceof ArrayBuffer) {
-    return new Uint8Array(data);
-  }
-  if (isSerializedBuffer(data)) {
-    return Uint8Array.from(data.data);
-  }
-  throw new TypeError('Unsupported binary payload');
+  return normalizeBinaryFile(value, defaultFilename(field), defaultContentType(field));
 }
 
 /**
@@ -581,25 +475,15 @@ function createNoopStream() {
  * @param chunk Входящее значение из потока pino.
  * @returns Распарсенный лог или null, если данные нельзя распознать.
  */
-function parseLog(chunk: unknown): PinoLog | null {
-  if (!chunk) {
+function parseLog(chunk: string): PinoLog | null {
+  try {
+    const value: unknown = JSON.parse(chunk);
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    return value as PinoLog;
+  } catch {
+    console.error('[pino-telegram] Невозможно распарсить строку лога');
     return null;
   }
-
-  if (typeof chunk === 'string') {
-    try {
-      return JSON.parse(chunk) as PinoLog;
-    } catch (error) {
-      console.error('[pino-telegram] Невозможно распарсить строку лога', error);
-      return null;
-    }
-  }
-
-  if (typeof chunk === 'object') {
-    return chunk as PinoLog;
-  }
-
-  return null;
 }
 
 /**
@@ -614,10 +498,4 @@ function getTargetKey(chatId: TelegramMessagePayload['chat_id']): string {
 
 function trimTrailingCarriageReturn(line: string): string {
   return line.endsWith('\r') ? line.slice(0, -1) : line;
-}
-
-function waitForNextTurn(): Promise<void> {
-  return new Promise((resolve) => {
-    setImmediate(resolve);
-  });
 }

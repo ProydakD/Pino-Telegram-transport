@@ -2,6 +2,7 @@ import { PinoLog, TelegramChatTarget, TelegramMessagePayload, TelegramRequest } 
 
 interface TextMessageDeduperOptions {
   windowMs?: number;
+  maxEntries?: number;
   now?: () => number;
 }
 
@@ -12,11 +13,14 @@ interface TextMessageDeduperOptions {
  */
 export class TextMessageDeduper {
   private readonly windowMs: number;
+  private readonly maxEntries: number;
   private readonly now: () => number;
+  private lastTime = -Infinity;
   private readonly deliveredAtByKey = new Map<string, number>();
 
   constructor(options: TextMessageDeduperOptions = {}) {
     this.windowMs = options.windowMs ?? 0;
+    this.maxEntries = options.maxEntries ?? Infinity;
     this.now = options.now ?? (() => Date.now());
   }
 
@@ -43,14 +47,21 @@ export class TextMessageDeduper {
 
     const currentTime = this.now();
     this.pruneExpiredEntries(currentTime);
+    this.deliveredAtByKey.delete(key);
     this.deliveredAtByKey.set(key, currentTime);
+    if (this.deliveredAtByKey.size > this.maxEntries) {
+      const oldest = this.deliveredAtByKey.keys().next();
+      if (!oldest.done) this.deliveredAtByKey.delete(oldest.value);
+    }
   }
 
   private pruneExpiredEntries(currentTime: number): void {
-    for (const [key, deliveredAt] of this.deliveredAtByKey.entries()) {
-      if (currentTime - deliveredAt >= this.windowMs) {
-        this.deliveredAtByKey.delete(key);
-      }
+    // Порядок вставки совпадает с временем доставки до обратного скачка часов.
+    if (currentTime < this.lastTime) this.deliveredAtByKey.clear();
+    this.lastTime = currentTime;
+    for (const [key, deliveredAt] of this.deliveredAtByKey) {
+      if (currentTime - deliveredAt < this.windowMs) break;
+      this.deliveredAtByKey.delete(key);
     }
   }
 }
@@ -77,7 +88,7 @@ export function createTextMessageDedupKey(
     log: createStableDedupValue(removeTopLevelTime(log)),
     requestMetadata: textRequests.map((request) => ({
       method: request.method,
-      payload: removeMessageText(request.payload),
+      payload: createStableDedupValue(removeMessageText(request.payload)),
     })),
   });
 }
@@ -127,7 +138,7 @@ function createStableDedupValue(value: unknown): unknown {
   if (value && typeof value === 'object') {
     const entries = Object.entries(value as Record<string, unknown>)
       .filter(([, nestedValue]) => nestedValue !== undefined)
-      .sort(([leftKey], [rightKey]) => leftKey.localeCompare(rightKey))
+      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
       .map(([key, nestedValue]) => [key, createStableDedupValue(nestedValue)] as const);
 
     return Object.fromEntries(entries);

@@ -5,7 +5,8 @@ import {
   NormalizedOptions,
   TelegramInputFile,
 } from './types';
-import { truncateHtml } from './utils';
+import { normalizeBinaryFile } from './media';
+import { MAX_CAPTION_LENGTH, truncateHtml } from './utils';
 
 export interface MediaFormatterOptions {
   /** Ключ, указывающий тип сообщения (text/photo/document). */
@@ -30,7 +31,6 @@ const DEFAULT_BUFFER_KEY = 'mediaBuffer';
 const DEFAULT_FILENAME_KEY = 'mediaFilename';
 const DEFAULT_CONTENT_TYPE_KEY = 'mediaContentType';
 const DEFAULT_CAPTION_KEY = 'caption';
-const DEFAULT_CAPTION_LIMIT = 1024;
 
 type BuiltInMessageBuilder = (
   input: FormatMessageInput,
@@ -72,61 +72,44 @@ function createStructuredFormatter(
   const filenameKey = options.filenameKey ?? DEFAULT_FILENAME_KEY;
   const contentTypeKey = options.contentTypeKey ?? DEFAULT_CONTENT_TYPE_KEY;
   const captionKey = options.captionKey ?? DEFAULT_CAPTION_KEY;
-  const captionLimit = options.captionMaxLength ?? DEFAULT_CAPTION_LIMIT;
+  const limit = options.captionMaxLength ?? MAX_CAPTION_LENGTH;
+  if (!Number.isSafeInteger(limit) || limit < 0)
+    throw new Error('captionMaxLength должен быть неотрицательным целым числом');
+  const captionLimit = Math.min(limit, MAX_CAPTION_LENGTH);
 
   return (input) => {
-    const base = buildTextMessage(input, input.options);
     const record = input.log as Record<string, unknown>;
 
-    const typeValue = record[typeKey];
-    const messageType = typeof typeValue === 'string' ? typeValue.toLowerCase() : undefined;
+    const messageType = readString(record[typeKey])?.toLowerCase();
     if (messageType !== 'photo' && messageType !== 'document') {
-      return base;
+      return buildTextMessage(input, input.options);
     }
 
     const mediaUrl = readString(record[urlKey]);
     const mediaBuffer = record[bufferKey];
     const filenameFromLog = readString(record[filenameKey]);
     const contentTypeFromLog = readString(record[contentTypeKey]);
-    const captionSource = readString(record[captionKey]) ?? base.text;
-    const caption = truncateCaption(captionSource, captionLimit);
-
-    const extra = { ...(base.extra ?? {}) } as Record<string, unknown>;
-
-    if (messageType === 'photo') {
-      const mediaValue = resolveMediaInput(
-        mediaUrl,
-        mediaBuffer,
-        filenameFromLog ?? 'photo.jpg',
-        contentTypeFromLog ?? 'image/jpeg',
-      );
-      if (!mediaValue) {
-        return base;
-      }
-      extra.photo = mediaValue;
-      extra.caption = caption;
-      return {
-        text: caption,
-        method: 'sendPhoto',
-        extra,
-      };
-    }
-
-    const mediaValue = resolveMediaInput(
+    const photo = messageType === 'photo';
+    const media = resolveMediaInput(
       mediaUrl,
       mediaBuffer,
-      filenameFromLog ?? 'document.bin',
-      contentTypeFromLog ?? 'application/octet-stream',
+      filenameFromLog ?? (photo ? 'photo.jpg' : 'document.bin'),
+      contentTypeFromLog ?? (photo ? 'image/jpeg' : 'application/octet-stream'),
     );
-    if (!mediaValue) {
-      return base;
+    let source = readString(record[captionKey]);
+    if (!media || !source) {
+      const log = { ...input.log };
+      delete log[bufferKey];
+      delete log[urlKey];
+      const base = buildTextMessage({ ...input, log }, input.options);
+      if (!media) return base;
+      source = base.text;
     }
-    extra.document = mediaValue;
-    extra.caption = caption;
+    const caption = truncateCaption(source, captionLimit);
     return {
       text: caption,
-      method: 'sendDocument',
-      extra,
+      method: photo ? 'sendPhoto' : 'sendDocument',
+      extra: { [messageType]: media, caption },
     };
   };
 }
@@ -150,109 +133,7 @@ function resolveMediaInput(
     return url;
   }
 
-  if (isTelegramInputFile(binary)) {
-    return normalizeInputFile(binary);
-  }
-
-  if (isBinaryLike(binary)) {
-    return {
-      data: toUint8Array(binary),
-      filename,
-      contentType,
-    };
-  }
-
-  return undefined;
-}
-
-/**
- * Проверяет, соответствует ли значение структуре TelegramInputFile.
- *
- * @param value Проверяемое значение.
- * @returns True, если значение содержит поле data.
- */
-function isTelegramInputFile(value: unknown): value is TelegramInputFile {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'data' in value &&
-    isBinaryLike((value as TelegramInputFile).data)
-  );
-}
-
-interface SerializedBuffer {
-  type: 'Buffer';
-  data: number[];
-}
-
-/**
- * Распознаёт объект, созданный через JSON.stringify(Buffer.from(...)).
- *
- * @param value Проверяемое значение.
- * @returns True, если объект похож на сериализованный Buffer.
- */
-function isSerializedBuffer(value: unknown): value is SerializedBuffer {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    (value as { type?: unknown }).type === 'Buffer' &&
-    Array.isArray((value as { data?: unknown }).data)
-  );
-}
-
-/**
- * Нормализует объект TelegramInputFile, гарантируя наличие Uint8Array.
- *
- * @param value Исходный TelegramInputFile.
- * @returns Новая структура с нормализованными бинарными данными.
- */
-function normalizeInputFile(value: TelegramInputFile): TelegramInputFile {
-  const data = value.data;
-  return {
-    data: toUint8Array(data),
-    filename: value.filename,
-    contentType: value.contentType,
-  };
-}
-
-/**
- * Проверяет, можно ли трактовать значение как бинарное содержимое.
- *
- * @param value Проверяемое значение.
- * @returns True, если значение является Buffer, Uint8Array, ArrayBuffer или сериализованным Buffer.
- */
-function isBinaryLike(
-  value: unknown,
-): value is Buffer | Uint8Array | ArrayBuffer | SerializedBuffer {
-  if (typeof Buffer !== 'undefined' && Buffer.isBuffer(value)) {
-    return true;
-  }
-  if (value instanceof Uint8Array || value instanceof ArrayBuffer) {
-    return true;
-  }
-  return isSerializedBuffer(value);
-}
-
-/**
- * Приводит различные бинарные представления к Uint8Array.
- *
- * @param data Исходные данные.
- * @returns Uint8Array с содержимым исходного значения.
- */
-function toUint8Array(data: Buffer | Uint8Array | ArrayBuffer | SerializedBuffer): Uint8Array {
-  if (typeof Buffer !== 'undefined' && Buffer.isBuffer(data)) {
-    return new Uint8Array(data);
-  }
-  if (data instanceof Uint8Array) {
-    return data;
-  }
-  if (data instanceof ArrayBuffer) {
-    return new Uint8Array(data);
-  }
-  if (isSerializedBuffer(data)) {
-    return Uint8Array.from(data.data);
-  }
-  throw new TypeError('Unsupported binary payload');
+  return normalizeBinaryFile(binary, filename, contentType);
 }
 
 /**
