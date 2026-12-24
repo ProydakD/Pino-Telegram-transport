@@ -18,3 +18,16 @@ it('continues broadcasting after formatter failure', async () => {
   expect(sent.map((p) => p.chat_id)).toEqual([8]);
   expect(errors).toHaveLength(1);
 });
+
+it('skips scalar and array lines without losing the next record', async () => {
+  const { sent, text } = await capture({}, [
+    true,
+    12,
+    'text',
+    [],
+    null,
+    { level: 40, msg: 'useful' },
+  ]);
+  expect(sent).toHaveLength(1);
+  expect(text).toContain('useful');
+});

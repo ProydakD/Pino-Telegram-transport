@@ -496,25 +496,15 @@ function createNoopStream() {
  * @param chunk Входящее значение из потока pino.
  * @returns Распарсенный лог или null, если данные нельзя распознать.
  */
-function parseLog(chunk: unknown): PinoLog | null {
-  if (!chunk) {
+function parseLog(chunk: string): PinoLog | null {
+  try {
+    const value: unknown = JSON.parse(chunk);
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    return value as PinoLog;
+  } catch (error) {
+    console.error('[pino-telegram] Невозможно распарсить строку лога', error);
     return null;
   }
-
-  if (typeof chunk === 'string') {
-    try {
-      return JSON.parse(chunk) as PinoLog;
-    } catch (error) {
-      console.error('[pino-telegram] Невозможно распарсить строку лога', error);
-      return null;
-    }
-  }
-
-  if (typeof chunk === 'object') {
-    return chunk as PinoLog;
-  }
-
-  return null;
 }
 
 /**
