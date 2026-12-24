@@ -102,6 +102,11 @@ export function normalizeOptions(options: TelegramTransportOptions): NormalizedD
   const minLevel = resolveMinLevel(options.minLevel);
 
   const retryAttempts = Math.max(1, Math.floor(options.retryAttempts ?? DEFAULT_RETRY_ATTEMPTS));
+  if (
+    !Number.isSafeInteger(retryAttempts) ||
+    (options.retryAttempts != null && !Number.isFinite(options.retryAttempts))
+  )
+    throw new Error('retryAttempts должен быть конечным числом в безопасном диапазоне');
   const retryInitialDelay = Math.max(0, options.retryInitialDelay ?? DEFAULT_RETRY_INITIAL_DELAY);
   const retryBackoffFactor = Math.max(1, options.retryBackoffFactor ?? DEFAULT_RETRY_BACKOFF);
   const retryMaxDelay = Math.max(

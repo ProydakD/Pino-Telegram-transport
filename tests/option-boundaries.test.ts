@@ -17,3 +17,8 @@ it('normalizes scalar and object targets alike', () => {
 it('treats a blank token as missing', () => {
   expect(() => normalizeOptions({ ...base, botToken: ' ' })).toThrow('botToken');
 });
+
+it('rejects a non-finite attempt budget', () => {
+  for (const retryAttempts of [NaN, Infinity, -Infinity])
+    expect(() => normalizeOptions({ ...base, retryAttempts })).toThrow('retryAttempts');
+});
