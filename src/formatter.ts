@@ -48,6 +48,13 @@ export async function buildMessage(
     return result;
   }
 
+  if (result.method === 'sendPhoto' || result.method === 'sendDocument') {
+    const source = typeof result.extra?.caption === 'string' ? result.extra.caption : result.text;
+    const mode = resolveMessageParseMode(result.extra, options.parseMode);
+    const truncate = mode === 'HTML' ? truncateHtml : truncateText;
+    const { text } = truncate(source, Math.min(options.maxMessageLength, 1024));
+    return { ...result, text, extra: { ...result.extra, caption: text } };
+  }
   return ensureMaxLength(
     result,
     options.maxMessageLength,
