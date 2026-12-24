@@ -25,7 +25,11 @@ import {
 import { TelegramClient, TelegramDeliveryError } from './telegram-client';
 import { ProxyConfigurationError, redactTelegramDiagnostic } from './telegram-http';
 
+export type { PinoLevelName, FormatterHeadings, TelegramFormatPreset } from './types';
+export type { MediaFormatterOptions } from './presets';
 export type {
+  PinoLog,
+  TelegramChatTarget,
   TelegramTransportOptions,
   FormatMessageInput,
   FormatMessageResult,

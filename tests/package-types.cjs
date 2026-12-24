@@ -7,7 +7,7 @@ const root = path.resolve(__dirname, '..');
 const source = `
 import assert from 'node:assert/strict';
 import transport, { createMediaFormatter, TelegramDeliveryError } from 'pino-telegram-logger-transport';
-import type { FormatMessageInput } from 'pino-telegram-logger-transport';
+import type { FormatMessageInput, PinoLog, TelegramChatTarget, MediaFormatterOptions } from 'pino-telegram-logger-transport';
 
 transport({ botToken: '0:fixture', chatId: 42 }).destroy();
 transport({
@@ -53,7 +53,12 @@ const withThreshold: FormatMessageInput = {
 };
 
 async function main() {
-  const format = createMediaFormatter();
+  const media: MediaFormatterOptions = { captionMaxLength: 100 };
+  const record: PinoLog = legacyInput.log;
+  const target: TelegramChatTarget = legacyInput.target;
+  assert.equal(target.chatId, 42);
+  assert.equal(record.level, 30);
+  const format = createMediaFormatter(media);
   const before = await format(legacyInput);
   const withNewOption = await format(withThreshold);
   assert.ok(before.text.includes('<b>legacy formatter fixture</b>'));
