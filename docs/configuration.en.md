@@ -115,6 +115,7 @@ Automatic Extras also excludes `contextKeys`, even with `includeContext: false`.
 
 ## Telegram Limits
 
-- `sendPhoto` captions are limited to 1024 characters.
+- For `sendPhoto` and `sendDocument`, the transport truncates captions to the smaller of 1024 and `maxMessageLength` without splitting. The factory also applies `captionMaxLength` (0–1024, larger values are capped). Explicit `extra.caption` wins over text. Generated captions omit the file URL and byte fields.
+- Length counts UTF-16 units including markup. Non-HTML splitting keeps surrogate pairs intact even at width 1, but may split multi-code-point emoji. When an HTML tag and its contents or an entity cannot fit, the remainder may be truncated. Markdown balancing is not checked.
 - Maximum document size depends on the bot account (up to 50 MB for standard bots).
 - Use URLs and external object storage for bigger assets.
