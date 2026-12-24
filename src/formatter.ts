@@ -217,13 +217,11 @@ function formatCompactBlock(title: string, value: unknown): string {
 function extractError({ err }: PinoLog, options: NormalizedOptions): unknown {
   if (!err) return undefined;
   if (options.redactKeys.includes('err')) return REDACTED_VALUE;
-  const payload =
-    typeof err === 'string'
-      ? { message: err }
-      : {
-          message: err.message,
-          stack: options.includeErrorStack === false ? undefined : err.stack,
-        };
+  const message = typeof err === 'string' ? err : err.message;
+  const stack =
+    typeof err === 'string' || options.includeErrorStack === false ? undefined : err.stack;
+  if (message === undefined && stack === undefined) return undefined;
+  const payload = { message, stack };
   return redactSensitiveData(payload, options.redactKeys);
 }
 

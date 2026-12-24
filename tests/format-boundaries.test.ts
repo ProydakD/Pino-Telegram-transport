@@ -87,3 +87,10 @@ it.each(['compact', 'verbose'] as const)('can omit the error stack in %s', async
   expect(text).not.toContain('TRACE');
   expect(text).not.toContain('stack');
 });
+
+it('omits an empty error when only a hidden stack exists', async () => {
+  const { text } = await capture({ includeErrorStack: false }, [
+    { level: 50, err: { stack: 'TRACE' } },
+  ]);
+  expect(text).not.toContain('Error:');
+});
