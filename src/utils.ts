@@ -701,13 +701,13 @@ function readHtmlEntityToken(text: string, index: number): HtmlToken | undefined
     return undefined;
   }
 
-  const closingIndex = text.indexOf(';', index + 1);
+  const closingIndex = text.slice(index, index + 32).indexOf(';');
   if (closingIndex === -1) {
     return undefined;
   }
 
-  const value = text.slice(index, closingIndex + 1);
-  if (value.length > 32 || !HTML_ENTITY_PATTERN.test(value)) {
+  const value = text.slice(index, index + closingIndex + 1);
+  if (!HTML_ENTITY_PATTERN.test(value)) {
     return undefined;
   }
 
