@@ -42,6 +42,23 @@ English version · [Русская версия](configuration.ru.md)
 
 ## Default Formatter
 
+Local preview with synthetic data. This uses a direct stream and does not send anything to Telegram:
+
+```js
+const transport = require('pino-telegram-logger-transport').default;
+const stream = transport({
+  botToken: '0:fixture',
+  chatId: 7,
+  includeTimestamp: false,
+  includeErrorStack: false,
+  dedupWindowMs: 3000,
+  dedupMaxEntries: 50,
+  send: async (payload) => { console.log(payload.text); },
+});
+const row = JSON.stringify({ level: 50, msg: 'Job failed', err: { message: 'offline', stack: 'TRACE' } });
+stream.end(row + '\n' + row + '\n');
+```
+
 - Uses level emojis (`🔍`, `🐛`, `ℹ️`, `⚠️`, `❗️`, `💀`) and block headings.
 - Truncates the message according to `maxMessageLength` without breaking HTML tags or entities.
 - With `splitLongMessages: true`, long `sendMessage` payloads are delivered as multiple parts instead of truncation.

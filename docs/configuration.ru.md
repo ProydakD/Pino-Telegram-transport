@@ -42,6 +42,23 @@
 
 ## Форматтер по Умолчанию
 
+Локальный пример на синтетических данных. Прямой поток, без отправки в Telegram:
+
+```js
+const transport = require('pino-telegram-logger-transport').default;
+const stream = transport({
+  botToken: '0:fixture',
+  chatId: 7,
+  includeTimestamp: false,
+  includeErrorStack: false,
+  dedupWindowMs: 3000,
+  dedupMaxEntries: 50,
+  send: async (payload) => { console.log(payload.text); },
+});
+const row = JSON.stringify({ level: 50, msg: 'Job failed', err: { message: 'offline', stack: 'TRACE' } });
+stream.end(row + '\n' + row + '\n');
+```
+
 - Собирает текст с эмодзи уровня (`🔍`, `🐛`, `ℹ️`, `⚠️`, `❗️`, `💀`) и заголовками.
 - Ограничивает длину сообщения параметром `maxMessageLength`, не разрывая HTML-теги и entities.
 - При `splitLongMessages: true` длинные `sendMessage`-сообщения отправляются несколькими частями вместо truncation.
