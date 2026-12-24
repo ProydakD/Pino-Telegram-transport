@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { TextMessageDeduper } from '../src/text-message-deduper';
 import { capture } from './capture';
 it('skips dedup serialization when disabled', async () => {
   let reads = 0;
@@ -30,4 +31,19 @@ it('ignores metadata insertion order but not a changed value', async () => {
     Array(3).fill({ level: 30 }),
   );
   expect(sent).toHaveLength(2);
+});
+
+it('expires in order after refreshing a key and resets after clock rollback', () => {
+  let t = 0;
+  const d = new TextMessageDeduper({ windowMs: 10, now: () => t });
+  d.remember('a');
+  t = 2;
+  d.remember('b');
+  t = 4;
+  d.remember('a');
+  t = 12;
+  expect(d.shouldSuppress('b')).toBe(false);
+  expect(d.shouldSuppress('a')).toBe(true);
+  t = 3;
+  expect(d.shouldSuppress('a')).toBe(false);
 });
