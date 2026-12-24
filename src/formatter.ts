@@ -257,7 +257,7 @@ function extractExtras(
   }
 
   const explicitKeys = options.extraKeys?.filter((key) => !RESERVED_FIELDS.has(key));
-  if (explicitKeys && explicitKeys.length > 0) {
+  if (explicitKeys) {
     const picked = explicitKeys
       .map((key) => [key, (log as Record<string, unknown>)[key]] as const)
       .filter(([, value]) => value !== undefined);

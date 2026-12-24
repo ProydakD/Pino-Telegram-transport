@@ -8,3 +8,9 @@ it('honours the actual parse_mode when truncating', async () => {
   });
   expect(text).toBe('<b>ab...</b>');
 });
+
+it('does not widen an empty extras selection', async () => {
+  for (const extraKeys of [[], ['msg', 'time']]) {
+    expect((await capture({ extraKeys }, [{ level: 30, other: 123 }])).text).not.toContain('other');
+  }
+});
