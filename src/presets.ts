@@ -5,6 +5,7 @@ import {
   NormalizedOptions,
   TelegramInputFile,
 } from './types';
+import { normalizeBinaryFile } from './media';
 import { truncateHtml } from './utils';
 
 export interface MediaFormatterOptions {
@@ -131,109 +132,7 @@ function resolveMediaInput(
     return url;
   }
 
-  if (isTelegramInputFile(binary)) {
-    return normalizeInputFile(binary);
-  }
-
-  if (isBinaryLike(binary)) {
-    return {
-      data: toUint8Array(binary),
-      filename,
-      contentType,
-    };
-  }
-
-  return undefined;
-}
-
-/**
- * Проверяет, соответствует ли значение структуре TelegramInputFile.
- *
- * @param value Проверяемое значение.
- * @returns True, если значение содержит поле data.
- */
-function isTelegramInputFile(value: unknown): value is TelegramInputFile {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'data' in value &&
-    isBinaryLike((value as TelegramInputFile).data)
-  );
-}
-
-interface SerializedBuffer {
-  type: 'Buffer';
-  data: number[];
-}
-
-/**
- * Распознаёт объект, созданный через JSON.stringify(Buffer.from(...)).
- *
- * @param value Проверяемое значение.
- * @returns True, если объект похож на сериализованный Buffer.
- */
-function isSerializedBuffer(value: unknown): value is SerializedBuffer {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    (value as { type?: unknown }).type === 'Buffer' &&
-    Array.isArray((value as { data?: unknown }).data)
-  );
-}
-
-/**
- * Нормализует объект TelegramInputFile, гарантируя наличие Uint8Array.
- *
- * @param value Исходный TelegramInputFile.
- * @returns Новая структура с нормализованными бинарными данными.
- */
-function normalizeInputFile(value: TelegramInputFile): TelegramInputFile {
-  const data = value.data;
-  return {
-    data: toUint8Array(data),
-    filename: value.filename,
-    contentType: value.contentType,
-  };
-}
-
-/**
- * Проверяет, можно ли трактовать значение как бинарное содержимое.
- *
- * @param value Проверяемое значение.
- * @returns True, если значение является Buffer, Uint8Array, ArrayBuffer или сериализованным Buffer.
- */
-function isBinaryLike(
-  value: unknown,
-): value is Buffer | Uint8Array | ArrayBuffer | SerializedBuffer {
-  if (typeof Buffer !== 'undefined' && Buffer.isBuffer(value)) {
-    return true;
-  }
-  if (value instanceof Uint8Array || value instanceof ArrayBuffer) {
-    return true;
-  }
-  return isSerializedBuffer(value);
-}
-
-/**
- * Приводит различные бинарные представления к Uint8Array.
- *
- * @param data Исходные данные.
- * @returns Uint8Array с содержимым исходного значения.
- */
-function toUint8Array(data: Buffer | Uint8Array | ArrayBuffer | SerializedBuffer): Uint8Array {
-  if (typeof Buffer !== 'undefined' && Buffer.isBuffer(data)) {
-    return new Uint8Array(data);
-  }
-  if (data instanceof Uint8Array) {
-    return data;
-  }
-  if (data instanceof ArrayBuffer) {
-    return new Uint8Array(data);
-  }
-  if (isSerializedBuffer(data)) {
-    return Uint8Array.from(data.data);
-  }
-  throw new TypeError('Unsupported binary payload');
+  return normalizeBinaryFile(binary, filename, contentType);
 }
 
 /**
