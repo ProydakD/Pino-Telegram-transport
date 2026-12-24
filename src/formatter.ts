@@ -47,7 +47,11 @@ export async function buildMessage(
     return result;
   }
 
-  return ensureMaxLength(result, options.maxMessageLength, options.parseMode);
+  return ensureMaxLength(
+    result,
+    options.maxMessageLength,
+    resolveMessageParseMode(result.extra, options.parseMode),
+  );
 }
 
 /**
@@ -306,4 +310,12 @@ function ensureMaxLength(
 
   const { text: finalText } = truncate(text, maxLength - notice.length);
   return { text: `${finalText}${notice}`, extra, method };
+}
+
+export function resolveMessageParseMode(
+  extra: FormatMessageResult['extra'],
+  fallback: NormalizedOptions['parseMode'],
+): NormalizedOptions['parseMode'] {
+  const mode = extra?.parse_mode;
+  return mode === 'HTML' || mode === 'Markdown' || mode === 'MarkdownV2' ? mode : fallback;
 }

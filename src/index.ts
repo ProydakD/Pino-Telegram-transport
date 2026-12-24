@@ -1,7 +1,7 @@
 import { StringDecoder } from 'node:string_decoder';
 import { Writable } from 'node:stream';
 import { inspect } from 'node:util';
-import { buildMessage } from './formatter';
+import { buildMessage, resolveMessageParseMode } from './formatter';
 import { RateLimiter, TaskQueue } from './rate-limiter';
 import { createTextMessageDedupKey, TextMessageDeduper } from './text-message-deduper';
 import { normalizeOptions, splitHtml, splitText } from './utils';
@@ -322,7 +322,7 @@ export default function telegramTransport(options: TelegramTransportOptions) {
 
     switch (method) {
       case 'sendMessage': {
-        const parseMode = resolveMessageParseMode(extra);
+        const parseMode = resolveMessageParseMode(extra, normalized.parseMode);
         const textParts =
           normalized.splitLongMessages && message.text.length > normalized.maxMessageLength
             ? splitMessageText(message.text, normalized.maxMessageLength, parseMode)
@@ -392,16 +392,6 @@ export default function telegramTransport(options: TelegramTransportOptions) {
       base.message_thread_id = target.threadId;
     }
     return base;
-  }
-
-  function resolveMessageParseMode(
-    extra: Record<string, unknown>,
-  ): TelegramBasePayload['parse_mode'] {
-    const parseMode = extra.parse_mode;
-    if (parseMode === 'HTML' || parseMode === 'Markdown' || parseMode === 'MarkdownV2') {
-      return parseMode;
-    }
-    return normalized.parseMode;
   }
 
   function splitMessageText(
