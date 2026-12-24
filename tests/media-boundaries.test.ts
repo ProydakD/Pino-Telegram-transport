@@ -414,17 +414,25 @@ it('respects MarkdownV2 in the media preset before the transport applies its lim
   expect(sent).toMatchObject([{ caption: 'A…' }, { caption: 'ABC' }]);
 });
 
-it('uses the formatter parse_mode for explicit captions', async () => {
-  const { text } = await capture({
-    maxMessageLength: 3,
-    formatMessage: () => ({
-      method: 'sendPhoto',
-      text: 'unused',
-      extra: { photo: 'id', parse_mode: 'MarkdownV2', caption: 'ABCDE' },
-    }),
-  });
-  expect(text).toBe('AB…');
-});
+it.each([
+  ['MarkdownV2', 'ABCDE', 3, 'AB…', 'MarkdownV2'],
+  ['html', '<b>abcdefghi</b>', 12, '<b>ab...</b>', 'html'],
+  ['markdown', '*Report failed*', 9, '*Repor...', undefined],
+  ['MarkDownV2', '*Report failed*', 9, '*Report …', undefined],
+] as const)(
+  'uses the formatter parse_mode %s for explicit captions',
+  async (parse_mode, caption, maxMessageLength, expected, expectedMode) => {
+    const { sent } = await capture({
+      maxMessageLength,
+      formatMessage: () => ({
+        method: 'sendPhoto',
+        text: 'unused',
+        extra: { photo: 'id', parse_mode, caption },
+      }),
+    });
+    expect(sent).toMatchObject([{ caption: expected, parse_mode: expectedMode }]);
+  },
+);
 
 it('truncates rich media instead of splitting it', async () => {
   const { sent, text } = await capture({

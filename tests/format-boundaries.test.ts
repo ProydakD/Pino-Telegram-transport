@@ -1,13 +1,24 @@
 import { expect, it } from 'vitest';
 import { capture } from './capture';
-it('honours the actual parse_mode when truncating', async () => {
-  const { text } = await capture({
-    parseMode: 'Markdown',
-    maxMessageLength: 12,
-    formatMessage: () => ({ text: '<b>abcdefghi</b>', extra: { parse_mode: 'HTML' } }),
-  });
-  expect(text).toBe('<b>ab...</b>');
-});
+
+it.each(['HTML', 'html', 'HtMl'])(
+  'honours parse_mode %s when truncating and splitting HTML',
+  async (parse_mode) => {
+    const options = {
+      parseMode: 'Markdown' as const,
+      maxMessageLength: 12,
+      formatMessage: () => ({ text: '<b>abcdefghi</b>', extra: { parse_mode } }),
+    };
+    const truncated = await capture(options);
+    expect(truncated.sent).toMatchObject([{ text: '<b>ab...</b>', parse_mode }]);
+
+    const split = await capture({ ...options, splitLongMessages: true });
+    expect(split.sent).toMatchObject([
+      { text: '<b>abcde</b>', parse_mode },
+      { text: '<b>fghi</b>', parse_mode },
+    ]);
+  },
+);
 
 it('treats a parse_mode reset as plain text when truncating or splitting', async () => {
   const text = '<worker-7> upload failed';

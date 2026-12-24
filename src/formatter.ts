@@ -331,5 +331,11 @@ export function resolveMessageParseMode(
   // Как при копировании extra в payload: отсутствие ключа наследует режим, undefined сбрасывает.
   if (!extra || !Object.prototype.propertyIsEnumerable.call(extra, 'parse_mode')) return fallback;
   const mode = extra.parse_mode;
-  return mode === 'HTML' || mode === 'Markdown' || mode === 'MarkdownV2' ? mode : undefined;
+  if (typeof mode !== 'string') return undefined;
+
+  const normalized = mode.toLowerCase();
+  if (normalized === 'html') return 'HTML';
+  if (normalized === 'markdown') return 'Markdown';
+  if (normalized === 'markdownv2') return 'MarkdownV2';
+  return undefined;
 }
