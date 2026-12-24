@@ -200,7 +200,7 @@ export default function telegramTransport(options: TelegramTransportOptions) {
       await processLog(log);
     });
 
-    await queuedTask.done;
+    await queuedTask.done.catch((error) => handleError(error));
   }
 
   async function waitForTransportIdle(): Promise<void> {

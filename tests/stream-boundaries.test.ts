@@ -58,3 +58,23 @@ it('does not recurse on failed delivery observers', async () => {
     stderr.mockRestore();
   }
 });
+
+it.each(['dropOldest', 'dropNewest'] as const)(
+  'reports every %s overflow',
+  async (overflowStrategy) => {
+    const { sent, errors } = await capture(
+      {
+        overflowStrategy,
+        maxQueueSize: 1,
+        formatMessage: ({ log }) => ({ text: String(log.msg) }),
+      },
+      ['a', 'b', 'c', 'd', 'e'].map((msg) => ({ level: 30, msg })),
+    );
+    expect(errors).toHaveLength(3);
+    for (const error of errors) expect(error).toMatchObject({ code: 'QUEUE_OVERFLOW' });
+    expect(sent.map((p) => ('text' in p ? p.text : null))).toEqual([
+      'a',
+      overflowStrategy === 'dropNewest' ? 'b' : 'e',
+    ]);
+  },
+);
