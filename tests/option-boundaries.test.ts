@@ -52,3 +52,10 @@ it('isolates formatter key lists', () => {
 it.each([0, -1, 1.3, NaN, Infinity])('rejects invalid dedup budget %s', (dedupMaxEntries) => {
   expect(() => normalizeOptions({ ...base, dedupMaxEntries })).toThrow('dedupMaxEntries');
 });
+
+it.each([NaN, Infinity, -Infinity])(
+  'does not silently disable the deadline for %s',
+  (requestTimeoutMs) => {
+    expect(() => normalizeOptions({ ...base, requestTimeoutMs })).toThrow('requestTimeoutMs');
+  },
+);
