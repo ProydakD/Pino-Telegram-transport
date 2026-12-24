@@ -31,3 +31,9 @@ it('does not duplicate context aliases or implicitly re-enable context', async (
     'MARKER',
   );
 });
+
+it('redacts a sensitive context key before extracting its value', async () => {
+  const { text } = await capture({ contextKeys: 'Token' }, [{ level: 30, Token: 'SAMPLE' }]);
+  expect(text).toContain('[REDACTED]');
+  expect(text).not.toContain('SAMPLE');
+});

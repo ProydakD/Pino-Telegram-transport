@@ -2,6 +2,7 @@ import {
   escapeHtml,
   formatTimestamp,
   redactSensitiveData,
+  REDACTED_VALUE,
   truncateHtml,
   truncateText,
 } from './utils';
@@ -176,8 +177,8 @@ function extractContext(log: PinoLog, options: NormalizedOptions): unknown {
     return undefined;
   }
   for (const key of options.contextKeys) {
-    if (key in log) {
-      return (log as Record<string, unknown>)[key];
+    if (Object.prototype.hasOwnProperty.call(log, key)) {
+      return options.redactKeys.includes(key.toLowerCase()) ? REDACTED_VALUE : log[key];
     }
   }
   return undefined;

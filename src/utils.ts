@@ -41,7 +41,7 @@ const DEFAULT_REDACT_KEYS = Object.freeze([
   'cookie',
   'apikey',
 ]);
-const REDACTED_VALUE = '[REDACTED]';
+export const REDACTED_VALUE = '[REDACTED]';
 
 const PINO_LEVEL_VALUES = Object.freeze({
   trace: 10,
