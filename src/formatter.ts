@@ -69,12 +69,13 @@ export function buildDefaultMessage(
   const { log } = input;
   const levelLabel = resolveLevel(log.level);
   const levelIcon = LEVEL_ICONS[levelLabel] ?? '';
-  const timestamp = formatTimestamp(log.time);
   const message = sanitizeMessage(log.msg);
   const headings = options.headings;
 
   const header = `${levelIcon ? `${levelIcon} ` : ''}${levelLabel} — <b>${message}</b>`;
-  const parts: string[] = [header, `<b>${escapeHtml(headings.time)}:</b> ${escapeHtml(timestamp)}`];
+  const parts = [header];
+  if (options.includeTimestamp !== false)
+    parts.push(`<b>${escapeHtml(headings.time)}:</b> ${escapeHtml(formatTimestamp(log.time))}`);
 
   const context = extractContext(log, options);
   if (context !== undefined && context !== null) {
@@ -113,11 +114,12 @@ export function buildCompactMessage(
   const { log } = input;
   const levelLabel = resolveLevel(log.level);
   const levelIcon = LEVEL_ICONS[levelLabel] ?? '';
-  const timestamp = formatTimestamp(log.time);
   const message = sanitizeMessage(log.msg);
   const headings = options.headings;
 
-  const header = `${levelIcon ? `${levelIcon} ` : ''}${levelLabel} ${escapeHtml(timestamp)} ${message}`;
+  const timestamp =
+    options.includeTimestamp === false ? '' : ` ${escapeHtml(formatTimestamp(log.time))}`;
+  const header = `${levelIcon ? `${levelIcon} ` : ''}${levelLabel}${timestamp} ${message}`;
   const parts: string[] = [header];
 
   const context = extractContext(log, options);

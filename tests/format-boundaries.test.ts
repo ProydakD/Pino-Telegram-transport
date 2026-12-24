@@ -68,3 +68,13 @@ it('distinguishes level zero from a missing level', async () => {
   expect((await capture({}, [{ level: 0 }])).text).toContain('LEVEL 0');
   expect((await capture({}, [{}])).text).toContain('INFO');
 });
+
+it.each(['compact', 'verbose'] as const)(
+  'makes timestamps optional in %s',
+  async (formatPreset) => {
+    expect((await capture({ formatPreset })).text).toContain('1970-01-01');
+    const { text } = await capture({ formatPreset, includeTimestamp: false });
+    expect(text).not.toMatch(/1970|Time:|  /);
+    expect(text).toContain('ok');
+  },
+);
