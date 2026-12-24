@@ -110,6 +110,16 @@ it('does not send an empty tag pair before the HTML fallback', () => {
   expect(splitHtml('<b>1234&amp;5678</b>', 7)).toEqual(['...']);
 });
 
+it('skips only whitespace-only parts without trimming text or breaking surrogate pairs', () => {
+  expect(splitText('abc🚀xy\n', 4)).toEqual(['abc', '🚀xy']);
+  expect(splitText('    abc \r\n\t  z', 4)).toEqual(['abc ', ' z']);
+  expect(splitHtml('x'.repeat(4096) + '\n', 4096)).toEqual(['x'.repeat(4096)]);
+  expect(splitHtml('<b>abcd \n</b>', 12)).toEqual(['<b>abcd </b>']);
+  expect(splitHtml('<b>abcde&#10;f</b>', 12)).toEqual(['<b>abcde</b>', '<b>f</b>']);
+  expect(splitHtml('&#xA;&amp;', 5)).toEqual(['&amp;']);
+  expect(splitHtml('    <b>abc</b>', 10)).toEqual(['<b>abc</b>']);
+});
+
 it('preserves adjacent HTML blocks when the closing stack changes', () => {
   const s = '<b>😀abc&amp;def</b><i>abc😀xyz</i>';
   for (let width = 12; width < 26; width++) {

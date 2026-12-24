@@ -544,7 +544,7 @@ export function truncateHtml(
 }
 
 /**
- * Разбивает plain-text строку на части заданной длины без потери содержимого.
+ * Разбивает текст, пропуская только целиком пробельные части, непригодные для sendMessage.
  *
  * @param text Исходная строка.
  * @param maxLength Максимальная длина одной части.
@@ -565,7 +565,8 @@ export function splitText(text: string, maxLength: number): string[] {
     const end = safeTextEnd(text, index + maxLength);
     // При лимите 1 не разрываем единственную кодовую точку из двух единиц UTF-16.
     const next = end > index ? end : index + 2;
-    parts.push(text.slice(index, next));
+    const part = text.slice(index, next);
+    if (/\S/.test(part)) parts.push(part);
     index = next;
   }
 
@@ -597,8 +598,8 @@ export function splitHtml(text: string, maxLength: number): string[] {
     const nextOpenTags = updateOpenTags(openTags, token);
     const nextClosing = nextOpenTags === openTags ? closing : buildClosingTags(nextOpenTags);
     const required = token.value.length + nextClosing.length;
-    if (currentPart.length + required > maxLength && hasContent) {
-      parts.push(currentPart + closing);
+    if (currentPart.length + required > maxLength) {
+      if (hasContent) parts.push(currentPart + closing);
       currentPart = buildOpeningTags(openTags);
       hasContent = false;
     }
@@ -608,13 +609,23 @@ export function splitHtml(text: string, maxLength: number): string[] {
       return parts;
     }
     currentPart += token.value;
-    if (token.kind !== 'tag') hasContent = true;
+    if (!hasContent) hasContent = hasHtmlContent(token);
     openTags = nextOpenTags;
     closing = nextClosing;
     offset += token.value.length;
   }
-  if (hasContent || parts.length === 0) parts.push(currentPart + closing);
+  if (hasContent) parts.push(currentPart + closing);
   return parts;
+}
+
+function hasHtmlContent({ kind, value }: HtmlToken): boolean {
+  if (kind === 'tag') return false;
+  if (kind === 'entity' && value.startsWith('&#')) {
+    // Учитываем и десятичные (&#10;), и шестнадцатеричные (&#xA;) пробельные символы.
+    const code = Number('0' + value.slice(2, -1));
+    return code > 0x10ffff || /\S/.test(String.fromCodePoint(code));
+  }
+  return /\S/.test(value);
 }
 
 /**

@@ -62,7 +62,7 @@ stream.end(row + '\n' + row + '\n');
 - Uses level emojis (`🔍`, `🐛`, `ℹ️`, `⚠️`, `❗️`, `💀`) and block headings.
 - Both presets display custom level `55` and the string `"55"` as `LEVEL 55`, and the name `critical` as `LEVEL critical`. Use names starting with a letter, followed by letters, digits, hyphens or underscores. This affects display, not `minLevel` filtering.
 - Truncates the message according to `maxMessageLength` without breaking HTML tags or entities.
-- With `splitLongMessages: true`, long `sendMessage` payloads are delivered as multiple parts instead of truncation.
+- With `splitLongMessages: true`, long messages are split into parts. Parts containing only whitespace or empty HTML tags are skipped. Whitespace in other parts is preserved.
 - With `dedupWindowMs > 0`, repeated text events for the same target are suppressed inside the configured window.
 - Escapes HTML via `escapeHtml` to keep the markup safe.
 - The `verbose` preset matches the existing detailed default renderer and keeps separate `Time`, `Context`, `Error`, and `Extras` blocks.

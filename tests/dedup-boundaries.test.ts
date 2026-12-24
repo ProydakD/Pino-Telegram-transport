@@ -80,6 +80,23 @@ it('evicts by delivery order without refreshing suppressed events', async () => 
   expect(sent.map((p) => ('text' in p ? p.text : null))).toEqual(['a', 'b', 'c', 'a']);
 });
 
+it('deduplicates a full compact message followed by an isolated line break', async () => {
+  const log = { level: 'error', time: 0, msg: 'Job failed: database is offline\n' };
+  const { sent, errors } = await capture(
+    {
+      formatPreset: 'compact',
+      splitLongMessages: true,
+      maxMessageLength: 64,
+      dedupWindowMs: 60000,
+    },
+    [log, log],
+  );
+  expect(errors).toEqual([]);
+  expect(sent).toMatchObject([
+    { text: '❗ ERROR 1970-01-01T00:00:00.000Z Job failed: database is offline' },
+  ]);
+});
+
 it('does not remember a partial delivery', async () => {
   const calls: string[] = [];
   const { errors } = await capture(
