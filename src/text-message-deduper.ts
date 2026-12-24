@@ -2,6 +2,7 @@ import { PinoLog, TelegramChatTarget, TelegramMessagePayload, TelegramRequest } 
 
 interface TextMessageDeduperOptions {
   windowMs?: number;
+  maxEntries?: number;
   now?: () => number;
 }
 
@@ -12,12 +13,14 @@ interface TextMessageDeduperOptions {
  */
 export class TextMessageDeduper {
   private readonly windowMs: number;
+  private readonly maxEntries: number;
   private readonly now: () => number;
   private lastTime = -Infinity;
   private readonly deliveredAtByKey = new Map<string, number>();
 
   constructor(options: TextMessageDeduperOptions = {}) {
     this.windowMs = options.windowMs ?? 0;
+    this.maxEntries = options.maxEntries ?? Infinity;
     this.now = options.now ?? (() => Date.now());
   }
 
@@ -46,6 +49,10 @@ export class TextMessageDeduper {
     this.pruneExpiredEntries(currentTime);
     this.deliveredAtByKey.delete(key);
     this.deliveredAtByKey.set(key, currentTime);
+    if (this.deliveredAtByKey.size > this.maxEntries) {
+      const oldest = this.deliveredAtByKey.keys().next();
+      if (!oldest.done) this.deliveredAtByKey.delete(oldest.value);
+    }
   }
 
   private pruneExpiredEntries(currentTime: number): void {

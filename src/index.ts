@@ -81,7 +81,10 @@ export default function telegramTransport(options: TelegramTransportOptions) {
 
   const client = new TelegramClient(normalized);
   const rateLimiter = new RateLimiter();
-  const deduper = new TextMessageDeduper({ windowMs: normalized.dedupWindowMs });
+  const deduper = new TextMessageDeduper({
+    windowMs: normalized.dedupWindowMs,
+    maxEntries: normalized.dedupMaxEntries,
+  });
   const queue = new TaskQueue({
     maxSize: normalized.maxQueueSize,
     overflowStrategy: normalized.overflowStrategy,

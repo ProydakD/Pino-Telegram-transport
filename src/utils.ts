@@ -134,6 +134,12 @@ export function normalizeOptions(options: TelegramTransportOptions): NormalizedD
   const maxQueueSize = normalizeMaxQueueSize(options.maxQueueSize);
   const overflowStrategy = normalizeOverflowStrategy(options.overflowStrategy);
   const dedupWindowMs = normalizeDedupWindowMs(options.dedupWindowMs);
+  const { dedupMaxEntries } = options;
+  if (
+    dedupMaxEntries !== undefined &&
+    (!Number.isSafeInteger(dedupMaxEntries) || dedupMaxEntries < 1)
+  )
+    throw new Error('dedupMaxEntries должен быть положительным целым числом');
   const redactKeys = normalizeRedactKeys(options.redactKeys);
   const formatPreset = normalizeFormatPreset(options.formatPreset);
 
@@ -153,6 +159,7 @@ export function normalizeOptions(options: TelegramTransportOptions): NormalizedD
     maxMessageLength,
     splitLongMessages: options.splitLongMessages ?? false,
     dedupWindowMs,
+    dedupMaxEntries,
     minDelayBetweenMessages: Math.max(0, options.minDelayBetweenMessages ?? DEFAULT_MIN_DELAY),
     minLevel,
     maxQueueSize,

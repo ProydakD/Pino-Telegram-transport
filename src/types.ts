@@ -97,6 +97,8 @@ export interface TelegramTransportOptions {
   splitLongMessages?: boolean;
   /** Окно подавления одинаковых текстовых сообщений (мс). 0 отключает dedup. */
   dedupWindowMs?: number;
+  /** Максимум ключей в окне. При заполнении удаляется самая ранняя доставка. */
+  dedupMaxEntries?: number;
   /** Минимальный интервал между сообщениями в одном чате (мс). */
   minDelayBetweenMessages?: number;
   /** Минимальный уровень логов для отправки (число или название уровня Pino). */
@@ -182,6 +184,7 @@ export interface NormalizedOptions {
   maxMessageLength: number;
   splitLongMessages: boolean;
   dedupWindowMs: number;
+  dedupMaxEntries?: number;
   minDelayBetweenMessages: number;
   minLevel: number;
   maxQueueSize: number;

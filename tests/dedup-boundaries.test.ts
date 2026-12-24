@@ -47,3 +47,16 @@ it('expires in order after refreshing a key and resets after clock rollback', ()
   t = 3;
   expect(d.shouldSuppress('a')).toBe(false);
 });
+
+it('evicts by delivery order without refreshing suppressed events', async () => {
+  const logs = ['a', 'b', 'a', 'c', 'b', 'a'].map((msg) => ({ level: 30, msg }));
+  const { sent } = await capture(
+    {
+      dedupWindowMs: 60000,
+      dedupMaxEntries: 2,
+      formatMessage: ({ log }) => ({ text: String(log.msg) }),
+    },
+    logs,
+  );
+  expect(sent.map((p) => ('text' in p ? p.text : null))).toEqual(['a', 'b', 'c', 'a']);
+});
