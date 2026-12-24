@@ -270,6 +270,7 @@ function normalizeRequestTimeoutMs(value: TelegramTransportOptions['requestTimeo
   if (!Number.isFinite(value)) {
     return 0;
   }
+  if (value > 2 ** 31 - 1) throw new Error('requestTimeoutMs превышает предел одного таймера');
   return Math.max(0, Math.trunc(value));
 }
 

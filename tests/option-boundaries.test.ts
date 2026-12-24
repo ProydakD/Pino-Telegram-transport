@@ -32,3 +32,10 @@ it.each([
   for (const value of [NaN, Infinity])
     expect(() => normalizeOptions({ ...base, [key]: value })).toThrow(key);
 });
+
+it('guards the request timer boundary', () => {
+  expect(() => normalizeOptions({ ...base, requestTimeoutMs: 2 ** 31 })).toThrow(
+    'requestTimeoutMs',
+  );
+  expect(normalizeOptions({ ...base, requestTimeoutMs: 0 }).requestTimeoutMs).toBe(0);
+});
