@@ -175,6 +175,63 @@ it.each(['sendPhoto', 'sendDocument'] as const)(
   },
 );
 
+it.each([
+  ['Report failed', 40, 13],
+  ['Report failed\r\nOK', 40, 13],
+  ['Report failed\nOK', 40, 13],
+  ['Report failed', 9, 6],
+] as const)(
+  'keeps serialized entity fields for %j at width %i in JSON and multipart',
+  async (caption, limit, length) => {
+    class Bold {
+      offset = 0;
+      length = 13;
+      get type() {
+        return 'bold';
+      }
+      toJSON() {
+        return { type: this.type, offset: this.offset, length: this.length };
+      }
+    }
+
+    const bold = Object.freeze(new Bold());
+    const expected = [{ type: 'bold', offset: 0, length }];
+    for (const entity of [bold.toJSON(), bold]) {
+      const format = (document: string | Buffer) => () => ({
+        method: 'sendDocument' as const,
+        text: caption,
+        extra: { document, caption_entities: [entity], parse_mode: undefined },
+      });
+      const json = await requestBody(format('id'), limit);
+      expect(await json.json()).toMatchObject({ caption_entities: expected });
+      const upload = await requestBody(format(Buffer.from('file')), limit);
+      const form = await upload.formData();
+      expect(JSON.parse(String(form.get('caption_entities')))).toEqual(expected);
+    }
+  },
+);
+
+it('clips and shifts the serialized link, not the fields of the original instance', async () => {
+  const link = {
+    toJSON() {
+      return { type: 'text_link', url: 'https://example.org', offset: 3, length: 6 };
+    },
+  };
+  const body = await requestBody(
+    () => ({
+      method: 'sendPhoto',
+      text: 'OK\nReport',
+      extra: { photo: Buffer.from('file'), caption_entities: [link] },
+    }),
+    8,
+  );
+  const form = await body.formData();
+  expect(form.get('caption')).toBe('OK\r\nRe...');
+  expect(JSON.parse(String(form.get('caption_entities')))).toEqual([
+    { type: 'text_link', url: 'https://example.org', offset: 4, length: 2 },
+  ]);
+});
+
 it('adjusts both ends across mixed line breaks without expanding existing CRLF twice', async () => {
   const body = await requestBody(
     () => ({

@@ -448,7 +448,16 @@ export function truncateCaption(
   return { caption };
 }
 
-export function isCaptionRange(entity: unknown): entity is { offset: number; length: number } {
+export function readCaptionRange(entity: unknown, index: number) {
+  // Как JSON.stringify для элемента массива: поля разметки могут быть только в toJSON.
+  if (entity && typeof entity === 'object' && 'toJSON' in entity) {
+    const { toJSON } = entity;
+    if (typeof toJSON === 'function') entity = toJSON.call(entity, String(index));
+  }
+  return isCaptionRange(entity) ? entity : undefined;
+}
+
+function isCaptionRange(entity: unknown): entity is { offset: number; length: number } {
   if (!entity || typeof entity !== 'object' || !('offset' in entity) || !('length' in entity))
     return false;
   const { offset, length } = entity;
@@ -473,8 +482,9 @@ export function truncateCaptionWithEntities(
 
   const prefixLength = Math.max(0, caption.length - TRUNCATION_SUFFIX.length);
   const clipped = [];
-  for (const entity of entities) {
-    if (!isCaptionRange(entity) || entity.offset >= prefixLength) continue;
+  for (const [index, item] of entities.entries()) {
+    const entity = readCaptionRange(item, index);
+    if (!entity || entity.offset >= prefixLength) continue;
     const { offset, length } = entity;
     const end = Math.min(offset + length, prefixLength);
     if (safeTextEnd(text, offset) !== offset || safeTextEnd(text, end) !== end) continue;

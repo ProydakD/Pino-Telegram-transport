@@ -1,4 +1,4 @@
-import { buildTelegramUrl, createRequestTimeout, isCaptionRange, waitForDelay } from './utils';
+import { buildTelegramUrl, createRequestTimeout, readCaptionRange, waitForDelay } from './utils';
 import { ProxyConnectError } from './http-connect';
 import {
   FetchUnavailableError,
@@ -65,8 +65,10 @@ function normalizeMultipartCaption(payload: TelegramSendPayload) {
     positions.push(caption.length);
   }
 
-  const entities = payload.caption_entities.map((entity: unknown) => {
-    if (!isCaptionRange(entity)) return entity;
+  if (caption === text) return payload;
+  const entities = payload.caption_entities.map((item: unknown, index: number) => {
+    const entity = readCaptionRange(item, index);
+    if (!entity) return item;
     const end = entity.offset + entity.length;
     if (end > text.length) return entity;
     const offset = positions[entity.offset];
