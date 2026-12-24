@@ -373,6 +373,14 @@ export function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
+function safeTextEnd(text: string, end: number): number {
+  const previous = text.charCodeAt(end - 1);
+  const next = text.charCodeAt(end);
+  return previous >= 0xd800 && previous <= 0xdbff && next >= 0xdc00 && next <= 0xdfff
+    ? end - 1
+    : end;
+}
+
 /**
  * Обрезает plain-text строку до заданной длины, добавляя многоточие при необходимости.
  *
@@ -466,8 +474,11 @@ export function splitText(text: string, maxLength: number): string[] {
   let index = 0;
 
   while (index < text.length) {
-    parts.push(text.slice(index, index + maxLength));
-    index += maxLength;
+    const end = safeTextEnd(text, index + maxLength);
+    // При лимите 1 не разрываем единственную кодовую точку из двух единиц UTF-16.
+    const next = end > index ? end : index + 2;
+    parts.push(text.slice(index, next));
+    index = next;
   }
 
   return parts;
