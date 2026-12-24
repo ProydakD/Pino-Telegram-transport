@@ -1,7 +1,8 @@
+import { once } from 'node:events';
 import type { ClientRequest } from 'node:http';
 import { request, type RequestOptions } from 'node:https';
 import { isIP } from 'node:net';
-import { connect as connectTls } from 'node:tls';
+import { connect as connectTls, type TLSSocket } from 'node:tls';
 import { Agent, type AgentConnectOpts } from 'agent-base';
 import { openHttpTunnel } from './http-connect';
 import { connectSocks5 } from './socks5';
@@ -98,17 +99,21 @@ export class TelegramProxyAgent extends Agent {
     const socket = this.#proxy.protocol.startsWith('socks5')
       ? await connectSocks5(this.#proxy, target, signal, deadline)
       : await openHttpTunnel(this.#proxy, target, signal, afterProxyAddress);
+    let secureSocket: TLSSocket | undefined;
     try {
       signal.throwIfAborted();
       // Выбор IP для прокси и SOCKS CONNECT не меняет TLS-имя Bot API.
-      return connectTls({
+      secureSocket = connectTls({
         ...options,
         path: undefined,
         servername: servername ?? (isIP(host) ? undefined : host),
         socket,
       });
+      // Иначе HTTP-клиент может принять входящие байты TLS за данные до запроса.
+      await once(secureSocket, 'secureConnect', { signal });
+      return secureSocket;
     } catch (error) {
-      socket.destroy();
+      (secureSocket ?? socket).destroy();
       throw error;
     }
   }

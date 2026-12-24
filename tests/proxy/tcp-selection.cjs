@@ -1,27 +1,73 @@
 const assert = require('node:assert/strict');
 const dns = require('node:dns');
+const { once } = require('node:events');
 const { readFileSync } = require('node:fs');
 const net = require('node:net');
 const test = require('node:test');
 const { setTimeout: delay } = require('node:timers/promises');
 const tls = require('node:tls');
 const { TelegramClient } = require('../../dist/telegram-client');
+const { TelegramProxyAgent } = require('../../dist/telegram-proxy-agent');
 const utils = require('../../dist/utils');
 const { token } = require('./run.cjs');
-const { cert, startApi, startConnect, startSocks } = require('./servers.cjs');
+const { cert, startApi, startConnect, startProxyPair } = require('./servers.cjs');
 
 const request = { method: 'sendMessage', payload: { chat_id: 42, text: 'TCP fixture' } };
 const ca = readFileSync(cert);
 
+test('the HTTP request receives the tunnel only after the Bot API TLS handshake', async (t) => {
+  const api = await startApi(t);
+  const proxy = await startConnect(t, api.port, 'http', false);
+  const agent = new TelegramProxyAgent(new URL(proxy.url));
+  t.after(() => agent.destroy());
+  const req = agent.createRequest(`https://localhost:${api.port}/sendMessage`, {
+    ca,
+    method: 'POST',
+  });
+  let authorized;
+  req.once('socket', (socket) => {
+    authorized = socket.authorized;
+  });
+  const response = once(req, 'response');
+  req.end();
+  const [res] = await response;
+  res.resume();
+  await once(res, 'end');
+  assert.equal(authorized, true);
+  assert.equal(api.requests.length, 1);
+});
+
+test(
+  'destroy releases a stalled Bot API TLS handshake after CONNECT',
+  { timeout: 5000 },
+  async (t) => {
+    let markStarted;
+    const started = new Promise((resolve) => (markStarted = resolve));
+    const proxy = await startConnect(t, 0, 'http', false, {
+      onConnect(socket) {
+        socket.write('HTTP/1.1 200 OK\r\n\r\n');
+        socket.once('data', () => markStarted(socket));
+        socket.once('end', () => socket.end());
+        socket.resume();
+      },
+    });
+    const agent = new TelegramProxyAgent(new URL(proxy.url));
+    t.after(() => agent.destroy());
+    const req = agent.createRequest('https://localhost/sendMessage', { ca, method: 'POST' });
+    const failure = once(req, 'error');
+    req.end();
+    const socket = await started;
+    const closed = once(socket, 'close');
+    agent.destroy();
+    const [error] = await failure;
+    assert.equal(error.code, 'ABORT_ERR');
+    await closed;
+  },
+);
+
 async function startRoute(t, protocol, { backup = true, onConnect } = {}) {
   const api = await startApi(t);
-  const startProxy = (address) =>
-    protocol === 'socks5h'
-      ? startSocks(t, api.port, protocol, address)
-      : startConnect(t, api.port, protocol, false, address);
-  const first = await startProxy({ host: '::1', onConnect });
-  const port = Number(new URL(first.url).port);
-  const second = backup ? await startProxy({ port }) : undefined;
+  const { first, second, port } = await startProxyPair(t, api, protocol, onConnect, backup);
   const lookup = dns.lookup;
   t.mock.method(dns, 'lookup', (host, options, callback) => {
     if (host !== 'localhost') return lookup(host, options, callback);

@@ -1,7 +1,11 @@
 import {
   escapeHtml,
   formatTimestamp,
+  hasMarkdownSyntax,
   redactSensitiveData,
+  REDACTED_VALUE,
+  truncateCaption,
+  truncateCaptionWithEntities,
   truncateHtml,
   truncateText,
 } from './utils';
@@ -15,6 +19,8 @@ const LEVEL_LABELS: Record<number, string> = {
   50: 'ERROR',
   60: 'FATAL',
 };
+
+const KNOWN_LEVELS = new Set(Object.values(LEVEL_LABELS));
 
 const LEVEL_ICONS: Record<string, string> = {
   TRACE: '🔍',
@@ -43,11 +49,60 @@ export async function buildMessage(
     ? await options.formatMessage(input)
     : buildDefaultMessage(input, options);
 
-  if ((result.method ?? 'sendMessage') === 'sendMessage' && options.splitLongMessages) {
-    return result;
+  const { method, extra } = result;
+  // Геттеры форматтера должны дать одни и те же значения для усечения и отправки.
+  const fields: Record<string, unknown> = { ...extra };
+  if (method === 'sendPhoto' || method === 'sendDocument') {
+    const caption = 'caption' in fields ? fields.caption : extra?.caption;
+    const source = typeof caption === 'string' ? caption : result.text;
+    const raw = 'caption_entities' in fields ? fields.caption_entities : extra?.caption_entities;
+    const explicitNone =
+      typeof fields.parse_mode === 'string' && fields.parse_mode.toLowerCase() === 'none';
+    const entities = !fields.parse_mode || explicitNone ? readCaptionEntities(raw) : undefined;
+    if (entities) {
+      const limited = truncateCaptionWithEntities(source, options.maxMessageLength, entities);
+      Object.assign(fields, limited);
+      if (!explicitNone) fields.parse_mode = undefined;
+      // Пользовательский send получает поле в том же формате, что и у форматтера.
+      if (options.send && typeof raw === 'string') {
+        fields.caption_entities =
+          limited.caption === source ? raw : JSON.stringify(limited.caption_entities);
+      }
+      return { method, text: limited.caption, extra: fields };
+    }
+
+    const mode = resolveMessageParseMode(fields, options.parseMode);
+    const limited = truncateCaption(source, options.maxMessageLength, mode);
+    Object.assign(fields, limited);
+    // После усечения разметки исходные координаты нельзя переносить на новую подпись.
+    if (limited.caption !== source) delete fields.caption_entities;
+    return { method, text: limited.caption, extra: fields };
   }
 
-  return ensureMaxLength(result, options.maxMessageLength, options.parseMode);
+  let text = result.text;
+  if (text.length > options.maxMessageLength) {
+    const mode = resolveMessageParseMode(fields, options.parseMode);
+    if (!options.splitLongMessages) text = truncateMessage(text, options.maxMessageLength, mode);
+    // Уведомление или граница части могут оборвать Markdown. Не активируем при этом
+    // координаты исходного текста, которые Telegram игнорировал при явном режиме.
+    if (hasMarkdownSyntax(text, mode)) {
+      fields.parse_mode = undefined;
+      delete fields.entities;
+    }
+  }
+  return { method, text, extra: fields };
+}
+
+function readCaptionEntities(value: unknown): unknown[] | undefined {
+  if (Array.isArray(value)) return value;
+  if (typeof value !== 'string') return undefined;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : undefined;
+  } catch {
+    // Невалидные координаты нельзя переносить на усечённый текст.
+    return undefined;
+  }
 }
 
 /**
@@ -64,32 +119,15 @@ export function buildDefaultMessage(
   const { log } = input;
   const levelLabel = resolveLevel(log.level);
   const levelIcon = LEVEL_ICONS[levelLabel] ?? '';
-  const timestamp = formatTimestamp(log.time);
-  const message = sanitizeMessage(log.msg ?? 'Message is missing');
+  const message = sanitizeMessage(log.msg);
   const headings = options.headings;
 
   const header = `${levelIcon ? `${levelIcon} ` : ''}${levelLabel} — <b>${message}</b>`;
-  const parts: string[] = [header, `<b>${escapeHtml(headings.time)}:</b> ${escapeHtml(timestamp)}`];
+  const parts = [header];
+  if (options.includeTimestamp !== false)
+    parts.push(`<b>${escapeHtml(headings.time)}:</b> ${escapeHtml(formatTimestamp(log.time))}`);
 
-  const context = extractContext(log, options);
-  if (context) {
-    parts.push(
-      formatContextBlock(headings.context, redactSensitiveData(context, options.redactKeys)),
-    );
-  }
-
-  const errorBlock = formatError(log, headings, options);
-  if (errorBlock) {
-    parts.push(errorBlock);
-  }
-
-  const extras = extractExtras(log, options);
-  if (extras) {
-    parts.push(
-      formatContextBlock(headings.extras, redactSensitiveData(extras, options.redactKeys)),
-    );
-  }
-
+  appendLogSections(parts, log, options, formatContextBlock);
   const textContent = parts.join('\n');
   return { text: textContent, extra: {} };
 }
@@ -108,43 +146,53 @@ export function buildCompactMessage(
   const { log } = input;
   const levelLabel = resolveLevel(log.level);
   const levelIcon = LEVEL_ICONS[levelLabel] ?? '';
-  const timestamp = formatTimestamp(log.time);
-  const message = sanitizeMessage(log.msg ?? 'Message is missing');
-  const headings = options.headings;
-
-  const header = `${levelIcon ? `${levelIcon} ` : ''}${levelLabel} ${escapeHtml(timestamp)} ${message}`;
+  const message = sanitizeMessage(log.msg);
+  const timestamp =
+    options.includeTimestamp === false ? '' : ` ${escapeHtml(formatTimestamp(log.time))}`;
+  const header = `${levelIcon ? `${levelIcon} ` : ''}${levelLabel}${timestamp} ${message}`;
   const parts: string[] = [header];
 
-  const context = extractContext(log, options);
-  if (context) {
-    parts.push(
-      formatCompactBlock(headings.context, redactSensitiveData(context, options.redactKeys)),
-    );
-  }
-
-  const errorBlock = formatCompactError(log, headings, options);
-  if (errorBlock) {
-    parts.push(errorBlock);
-  }
-
-  const extras = extractExtras(log, options);
-  if (extras) {
-    parts.push(
-      formatCompactBlock(headings.extras, redactSensitiveData(extras, options.redactKeys)),
-    );
-  }
-
+  appendLogSections(parts, log, options, formatCompactBlock);
   return { text: parts.join('\n'), extra: {} };
 }
 
+function appendLogSections(
+  parts: string[],
+  log: PinoLog,
+  options: NormalizedOptions,
+  render: typeof formatContextBlock,
+): void {
+  const { headings, redactKeys } = options;
+  const context = extractContext(log, options);
+  if (context != null)
+    parts.push(render(headings.context, redactSensitiveData(context, redactKeys)));
+  const error = extractError(log, options);
+  if (error) parts.push(render(headings.error, error));
+  const extras = extractExtras(log, options);
+  if (extras) parts.push(render(headings.extras, redactSensitiveData(extras, redactKeys)));
+}
+
 /**
- * Преобразует числовой уровень pino в строковый ярлык.
+ * Поддерживает числа, их стандартные строковые представления и имена из formatters.level.
  *
- * @param level Числовой уровень логирования.
- * @returns Название уровня в верхнем регистре.
+ * @param level Уровень из входной записи.
+ * @returns Стандартная метка или исходное имя/число пользовательского уровня.
  */
-function resolveLevel(level?: number): string {
-  if (!level) {
+function resolveLevel(level: unknown): string {
+  if (typeof level === 'string') {
+    const label = level.trim().toUpperCase();
+    if (KNOWN_LEVELS.has(label)) return label;
+
+    const numeric = Number(level);
+    if (String(numeric) !== level) {
+      // Только имена, не разметка, свойства прототипа или записи вроде 050 и 5e1.
+      return /^\p{L}[\p{L}\p{N}_-]*$/u.test(level) && !(level in Object.prototype)
+        ? `LEVEL ${level}`
+        : 'INFO';
+    }
+    level = numeric;
+  }
+  if (typeof level !== 'number' || !Number.isFinite(level)) {
     return 'INFO';
   }
   return LEVEL_LABELS[level] ?? `LEVEL ${level}`;
@@ -156,8 +204,10 @@ function resolveLevel(level?: number): string {
  * @param message Исходное сообщение лога.
  * @returns Подготовленная строка для отправки в Telegram.
  */
-function sanitizeMessage(message: string): string {
-  return escapeHtml(message);
+function sanitizeMessage(message: unknown): string {
+  if (typeof message === 'string') return escapeHtml(message);
+  if (typeof message === 'number' || typeof message === 'boolean') return String(message);
+  return 'Message is missing';
 }
 
 /**
@@ -172,9 +222,10 @@ function extractContext(log: PinoLog, options: NormalizedOptions): unknown {
     return undefined;
   }
   for (const key of options.contextKeys) {
-    if (key in log) {
-      return (log as Record<string, unknown>)[key];
-    }
+    if (!Object.prototype.hasOwnProperty.call(log, key)) continue;
+    if (options.redactKeys.includes(key.toLowerCase())) return REDACTED_VALUE;
+    const value = log[key];
+    if (value != null) return value;
   }
   return undefined;
 }
@@ -197,44 +248,15 @@ function formatCompactBlock(title: string, value: unknown): string {
   return `<pre>${escapeHtml(title)}=${safeValue}</pre>`;
 }
 
-/**
- * Собирает информацию об ошибке из поля err записи pino.
- *
- * @param log Исходный лог pino.
- * @param headings Пользовательские заголовки форматтера.
- * @param options Нормализованные опции транспорта.
- * @returns Готовый HTML-блок или undefined, если err отсутствует.
- */
-function formatError(
-  log: PinoLog,
-  headings: NormalizedOptions['headings'],
-  options: NormalizedOptions,
-): string | undefined {
-  const err = log.err as Record<string, unknown> | undefined;
-  if (!err) {
-    return undefined;
-  }
-  const payload = {
-    message: err.message,
-    stack: err.stack,
-  };
-  return formatContextBlock(headings.error, redactSensitiveData(payload, options.redactKeys));
-}
-
-function formatCompactError(
-  log: PinoLog,
-  headings: NormalizedOptions['headings'],
-  options: NormalizedOptions,
-): string | undefined {
-  const err = log.err as Record<string, unknown> | undefined;
-  if (!err) {
-    return undefined;
-  }
-  const payload = {
-    message: err.message,
-    stack: err.stack,
-  };
-  return formatCompactBlock(headings.error, redactSensitiveData(payload, options.redactKeys));
+function extractError({ err }: PinoLog, options: NormalizedOptions): unknown {
+  if (!err) return undefined;
+  if (options.redactKeys.includes('err')) return REDACTED_VALUE;
+  const message = typeof err === 'string' ? err : err.message;
+  const stack =
+    typeof err === 'string' || options.includeErrorStack === false ? undefined : err.stack;
+  if (message === undefined && stack === undefined) return undefined;
+  const payload = stack === undefined ? { message } : { message, stack };
+  return redactSensitiveData(payload, options.redactKeys);
 }
 
 /**
@@ -253,7 +275,7 @@ function extractExtras(
   }
 
   const explicitKeys = options.extraKeys?.filter((key) => !RESERVED_FIELDS.has(key));
-  if (explicitKeys && explicitKeys.length > 0) {
+  if (explicitKeys) {
     const picked = explicitKeys
       .map((key) => [key, (log as Record<string, unknown>)[key]] as const)
       .filter(([, value]) => value !== undefined);
@@ -264,7 +286,7 @@ function extractExtras(
   }
 
   const entries = Object.entries(log).filter(([key, value]) => {
-    if (RESERVED_FIELDS.has(key)) {
+    if (RESERVED_FIELDS.has(key) || options.contextKeys.includes(key)) {
       return false;
     }
     return value !== undefined;
@@ -276,34 +298,40 @@ function extractExtras(
 }
 
 /**
- * Контролирует длину текста сообщения и добавляет уведомление при усечении.
+ * Усекает длинное сообщение, оставляя место для уведомления, если оно помещается.
  *
- * @param result Результат форматтера.
+ * @param text Исходный текст форматтера.
  * @param maxLength Максимальная длина, допустимая Telegram.
  * @param parseMode Режим разметки, определяющий безопасный способ усечения и notice.
- * @returns Обновлённый результат с учётом ограничений длины.
+ * @returns Текст в пределах лимита.
  */
-function ensureMaxLength(
-  result: FormatMessageResult,
+function truncateMessage(
+  text: string,
   maxLength: number,
-  parseMode: NormalizedOptions['parseMode'],
-): FormatMessageResult {
-  const { text, extra, method } = result;
+  parseMode: NormalizedOptions['parseMode'] | undefined,
+): string {
   const truncate = parseMode === 'HTML' ? truncateHtml : truncateText;
-  const { text: trimmed, truncated } = truncate(text, maxLength);
-  if (!truncated) {
-    return { text: trimmed, extra, method };
-  }
-
   const notice =
     parseMode === 'HTML'
       ? `\n\n<b>Сообщение обрезано из-за ограничения Telegram</b>`
       : `\n\n[Сообщение обрезано из-за ограничения Telegram]`;
 
-  if (notice.length >= maxLength) {
-    return { text: trimmed, extra, method };
-  }
+  const suffix = notice.length < maxLength ? notice : '';
+  return truncate(text, maxLength - suffix.length).text + suffix;
+}
 
-  const { text: finalText } = truncate(text, maxLength - notice.length);
-  return { text: `${finalText}${notice}`, extra, method };
+export function resolveMessageParseMode(
+  extra: FormatMessageResult['extra'],
+  fallback: NormalizedOptions['parseMode'],
+): NormalizedOptions['parseMode'] | undefined {
+  // Как при копировании extra в payload: отсутствие ключа наследует режим, undefined сбрасывает.
+  if (!extra || !Object.prototype.propertyIsEnumerable.call(extra, 'parse_mode')) return fallback;
+  const mode = extra.parse_mode;
+  if (typeof mode !== 'string') return undefined;
+
+  const normalized = mode.toLowerCase();
+  if (normalized === 'html') return 'HTML';
+  if (normalized === 'markdown') return 'Markdown';
+  if (normalized === 'markdownv2') return 'MarkdownV2';
+  return undefined;
 }

@@ -3,7 +3,7 @@ const { join } = require('node:path');
 const test = require('node:test');
 const { setTimeout: delay } = require('node:timers/promises');
 const { run } = require('./run.cjs');
-const { startApi, startConnect, startSocks } = require('./servers.cjs');
+const { startApi, startConnect, startProxyPair, startSocks } = require('./servers.cjs');
 
 const sender = join(__dirname, 'send.cjs');
 const cli = require.resolve('../../dist/cli');
@@ -108,13 +108,6 @@ test('SOCKS5: zero deadline does not advance away from a delayed CONNECT', async
   );
   assert.deepEqual(methods(api), ['POST sendMessage']);
 });
-
-async function startProxyPair(t, api, protocol, onConnect) {
-  const first = await startConnect(t, api.port, protocol, false, { host: '::1', onConnect });
-  const { port } = new URL(first.url);
-  const second = await startConnect(t, api.port, protocol, false, { port: Number(port) });
-  return { first, second, url: `${protocol}://localhost:${port}` };
-}
 
 test('CONNECT: Retry-After seconds delay the next CONNECT and only one POST reaches Telegram', async (t) => {
   const api = await startApi(t);

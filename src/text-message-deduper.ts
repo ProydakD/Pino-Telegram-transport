@@ -2,6 +2,7 @@ import { PinoLog, TelegramChatTarget, TelegramMessagePayload, TelegramRequest } 
 
 interface TextMessageDeduperOptions {
   windowMs?: number;
+  maxEntries?: number;
   now?: () => number;
 }
 
@@ -12,11 +13,14 @@ interface TextMessageDeduperOptions {
  */
 export class TextMessageDeduper {
   private readonly windowMs: number;
+  private readonly maxEntries: number;
   private readonly now: () => number;
+  private lastTime = -Infinity;
   private readonly deliveredAtByKey = new Map<string, number>();
 
   constructor(options: TextMessageDeduperOptions = {}) {
     this.windowMs = options.windowMs ?? 0;
+    this.maxEntries = options.maxEntries ?? Infinity;
     this.now = options.now ?? (() => Date.now());
   }
 
@@ -43,14 +47,21 @@ export class TextMessageDeduper {
 
     const currentTime = this.now();
     this.pruneExpiredEntries(currentTime);
+    this.deliveredAtByKey.delete(key);
     this.deliveredAtByKey.set(key, currentTime);
+    if (this.deliveredAtByKey.size > this.maxEntries) {
+      const oldest = this.deliveredAtByKey.keys().next();
+      if (!oldest.done) this.deliveredAtByKey.delete(oldest.value);
+    }
   }
 
   private pruneExpiredEntries(currentTime: number): void {
-    for (const [key, deliveredAt] of this.deliveredAtByKey.entries()) {
-      if (currentTime - deliveredAt >= this.windowMs) {
-        this.deliveredAtByKey.delete(key);
-      }
+    // Порядок вставки совпадает с временем доставки до обратного скачка часов.
+    if (currentTime < this.lastTime) this.deliveredAtByKey.clear();
+    this.lastTime = currentTime;
+    for (const [key, deliveredAt] of this.deliveredAtByKey) {
+      if (currentTime - deliveredAt < this.windowMs) break;
+      this.deliveredAtByKey.delete(key);
     }
   }
 }
@@ -69,17 +80,20 @@ export function createTextMessageDedupKey(
     return undefined;
   }
 
-  return JSON.stringify({
-    target: {
-      chatId: target.chatId,
-      threadId: target.threadId,
+  return JSON.stringify(
+    {
+      target: {
+        chatId: target.chatId,
+        threadId: target.threadId,
+      },
+      log: removeTopLevelTime(log),
+      requestMetadata: textRequests.map((request) => ({
+        method: request.method,
+        payload: removeMessageText(request.payload),
+      })),
     },
-    log: createStableDedupValue(removeTopLevelTime(log)),
-    requestMetadata: textRequests.map((request) => ({
-      method: request.method,
-      payload: removeMessageText(request.payload),
-    })),
-  });
+    stableDedupReplacer,
+  );
 }
 
 function removeTopLevelTime(log: PinoLog): Record<string, unknown> {
@@ -94,17 +108,9 @@ function removeMessageText(payload: TelegramMessagePayload): Record<string, unkn
   );
 }
 
-function createStableDedupValue(value: unknown): unknown {
-  if (value instanceof Date) {
-    return value.toISOString();
-  }
-
-  if (typeof Buffer !== 'undefined' && Buffer.isBuffer(value)) {
-    return {
-      type: 'Buffer',
-      data: Array.from(value.values()),
-    };
-  }
+// JSON.stringify вызывает toJSON (URL, Date, Buffer) до сортировки ключей в replacer.
+function stableDedupReplacer(_key: string, value: unknown): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
 
   if (value instanceof Uint8Array) {
     return {
@@ -120,18 +126,7 @@ function createStableDedupValue(value: unknown): unknown {
     };
   }
 
-  if (Array.isArray(value)) {
-    return value.map((item) => createStableDedupValue(item));
-  }
-
-  if (value && typeof value === 'object') {
-    const entries = Object.entries(value as Record<string, unknown>)
-      .filter(([, nestedValue]) => nestedValue !== undefined)
-      .sort(([leftKey], [rightKey]) => leftKey.localeCompare(rightKey))
-      .map(([key, nestedValue]) => [key, createStableDedupValue(nestedValue)] as const);
-
-    return Object.fromEntries(entries);
-  }
-
-  return value;
+  return Object.fromEntries(
+    Object.entries(value).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
+  );
 }

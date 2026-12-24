@@ -1,4 +1,4 @@
-import { buildTelegramUrl, createRequestTimeout, waitForDelay } from './utils';
+import { buildTelegramUrl, createRequestTimeout, readCaptionRange, waitForDelay } from './utils';
 import { ProxyConnectError } from './http-connect';
 import {
   FetchUnavailableError,
@@ -41,6 +41,40 @@ const TLS_VERIFICATION_CODES = new Set([
 interface SerializedBuffer {
   type: 'Buffer';
   data: number[];
+}
+
+/** FormData заменяет одиночные CR и LF на CRLF. Смещения Telegram считаются в UTF-16. */
+function normalizeMultipartCaption(payload: TelegramSendPayload) {
+  if (
+    !('caption_entities' in payload) ||
+    !Array.isArray(payload.caption_entities) ||
+    !('caption' in payload) ||
+    !payload.caption ||
+    !/[\r\n]/.test(payload.caption)
+  ) {
+    return payload;
+  }
+
+  const text = payload.caption;
+  const positions = [0];
+  let caption = '';
+  for (let i = 0; i < text.length; i++) {
+    const singleBreak =
+      (text[i] === '\n' && text[i - 1] !== '\r') || (text[i] === '\r' && text[i + 1] !== '\n');
+    caption += singleBreak ? '\r\n' : text[i];
+    positions.push(caption.length);
+  }
+
+  if (caption === text) return payload;
+  const entities = payload.caption_entities.map((item: unknown, index: number) => {
+    const entity = readCaptionRange(item, index);
+    if (!entity) return item;
+    const end = entity.offset + entity.length;
+    if (end > text.length) return entity;
+    const offset = positions[entity.offset];
+    return { ...entity, offset, length: positions[end] - offset };
+  });
+  return { ...payload, caption, caption_entities: entities };
 }
 
 export interface TelegramErrorResponse {
@@ -211,7 +245,7 @@ export class TelegramClient {
   private buildMultipartBody(payload: TelegramSendPayload): FormData {
     const form = new FormData();
 
-    for (const [key, value] of Object.entries(payload)) {
+    for (const [key, value] of Object.entries(normalizeMultipartCaption(payload))) {
       if (value === undefined) {
         continue;
       }

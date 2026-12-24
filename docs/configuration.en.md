@@ -13,6 +13,8 @@ English version · [Русская версия](configuration.ru.md)
 | `parseMode`               | `'HTML' \| 'Markdown' \| 'MarkdownV2'`                                               | `'HTML'`                                                                 | Controls Telegram text formatting.                                                       |
 | `disableNotification`     | `boolean`                                                                            | `false`                                                                  | Sends silent messages.                                                                   |
 | `disableWebPagePreview`   | `boolean`                                                                            | `true`                                                                   | Disables link previews for `sendMessage`.                                                |
+| `includeTimestamp`        | `boolean`                                                                            | `true`                                                                   | Show the timestamp in built-in presets. Setting this to false does not change the log.   |
+| `includeErrorStack` | `boolean` | `true` | Include the stack trace. Set to false to keep just the error message. |
 | `includeContext`          | `boolean`                                                                            | `true`                                                                   | Adds the `Context` block with user data.                                                 |
 | `contextKeys`             | `string \| string[]`                                                                 | `['context', 'ctx']`                                                     | Keys used to read the context payload.                                                   |
 | `includeExtras`           | `boolean`                                                                            | `true`                                                                   | Adds the `Extras` section with remaining fields.                                         |
@@ -20,12 +22,13 @@ English version · [Русская версия](configuration.ru.md)
 | `redactKeys`              | `string[]`                                                                           | `['token', 'password', 'secret', 'authorization', 'cookie', 'apiKey']`   | Redacts sensitive keys inside the `Context`, `Error`, and `Extras` blocks. An empty array disables the default redaction list. |
 | `maxMessageLength`        | `number`                                                                             | `4096`                                                                   | Maximum text length. Remember the 1024-character caption limit for media.                |
 | `splitLongMessages`       | `boolean`                                                                            | `false`                                                                  | Splits long text messages into multiple HTML-safe parts. Media captions still use truncation. |
+| `dedupMaxEntries`         | `number`                                                                             | unlimited                                                                | Positive integer. Caps the number of keys per stream when deduplication is enabled.      |
 | `dedupWindowMs`           | `number`                                                                             | `0`                                                                      | Suppresses repeated `sendMessage` events inside a time window. Matching is scoped by target and log content without the top-level `time` field. |
 | `minDelayBetweenMessages` | `number`                                                                             | `100`                                                                    | Minimum delay (ms) between messages for the same chat.                                   |
 | `minLevel`                | `number \| 'trace' \| 'debug' \| 'info' \| 'warn' \| 'error' \| 'fatal' \| 'silent'` | `0`                                                                      | Global baseline threshold for the transport. Use `target.minLevel` for stricter per-destination routing. |
 | `maxQueueSize`            | `number`                                                                             | `1000`                                                                   | Maximum number of pending tasks in the in-memory delivery queue. Minimum value is `1`.   |
 | `overflowStrategy`        | `'dropOldest' \| 'dropNewest' \| 'block'`                                            | `'dropOldest'`                                                           | Queue overflow behaviour: replace the oldest task, drop the new one, or wait for space.  |
-| `failOnInitError`         | `boolean`                                                                            | `false`                                                                  | Throws configuration errors (including invalid proxy settings) instead of disabling the transport. |
+| `failOnInitError`         | `boolean`                                                                            | `false`                                                                  | Throw instead of disabling for missing token, no valid chats or invalid proxy configuration. |
 | `retryAttempts`           | `number`                                                                             | `3`                                                                      | Total number of delivery attempts, including the first one.                              |
 | `retryInitialDelay`       | `number`                                                                             | `500`                                                                    | Initial delay (ms) before retrying.                                                      |
 | `retryBackoffFactor`      | `number`                                                                             | `2`                                                                      | Exponential backoff multiplier.                                                          |
@@ -39,9 +42,27 @@ English version · [Русская версия](configuration.ru.md)
 
 ## Default Formatter
 
+Local preview with synthetic data. This uses a direct stream and does not send anything to Telegram:
+
+```js
+const transport = require('pino-telegram-logger-transport').default;
+const stream = transport({
+  botToken: '0:fixture',
+  chatId: 7,
+  includeTimestamp: false,
+  includeErrorStack: false,
+  dedupWindowMs: 3000,
+  dedupMaxEntries: 50,
+  send: async (payload) => { console.log(payload.text); },
+});
+const row = JSON.stringify({ level: 50, msg: 'Job failed', err: { message: 'offline', stack: 'TRACE' } });
+stream.end(row + '\n' + row + '\n');
+```
+
 - Uses level emojis (`🔍`, `🐛`, `ℹ️`, `⚠️`, `❗️`, `💀`) and block headings.
+- Both presets display custom level `55` and the string `"55"` as `LEVEL 55`, and the name `critical` as `LEVEL critical`. Use names starting with a letter, followed by letters, digits, hyphens or underscores. This affects display, not `minLevel` filtering.
 - Truncates the message according to `maxMessageLength` without breaking HTML tags or entities.
-- With `splitLongMessages: true`, long `sendMessage` payloads are delivered as multiple parts instead of truncation.
+- With `splitLongMessages: true`, long messages are split into parts. Parts containing only whitespace or empty HTML tags are skipped. Whitespace in other parts is preserved.
 - With `dedupWindowMs > 0`, repeated text events for the same target are suppressed inside the configured window.
 - Escapes HTML via `escapeHtml` to keep the markup safe.
 - The `verbose` preset matches the existing detailed default renderer and keeps separate `Time`, `Context`, `Error`, and `Extras` blocks.
@@ -66,6 +87,10 @@ Override these keys with `createMediaFormatter({ typeKey, urlKey, bufferKey, ...
 
 ## Client Behaviour
 
+The active send does not count towards `maxQueueSize`. In `block` mode the parser waits for admission before consuming another record. This does not limit incoming chunk size. With `dropOldest` or `dropNewest`, each dropped record reports `QUEUE_OVERFLOW` to `onDeliveryError` if configured. A formatter failure at one destination does not stop the others. `silent` also excludes records without a level. On a direct stream, `flush(callback)` waits for complete lines but does not terminate a partial line: call `end()` to process the final record without LF.
+
+With deduplication enabled, every destination and topic uses its own key per event. For example, 100 events across two chats need at least 200 keys. At `dedupMaxEntries` the oldest successful delivery is evicted, so a repeat may pass before the window expires. Suppressed repeats do not extend the window. The limit counts keys, not bytes.
+
 - Without `proxyUrl` the client uses the process's `fetch`, including on Node 18.13–18.16. On those versions it releases each attempt's signal after reading the response to avoid retaining memory. If `fetch` is unavailable, the direct transport (unless configured with `send`) and CLI network commands fail before connecting. Cancellation on `destroy()` is preserved, including with `requestTimeoutMs: 0`. Set `proxyUrl: process.env.TELEGRAM_PROXY_URL` in the transport options (worker or direct stream) to opt into a proxy. The transport does not read that variable automatically. A dispatcher set in the main thread is not automatically inherited by a Pino worker.
 - Use a server URL such as `http://proxy.example:8080`, `https://proxy.example:8443`, or `socks5h://proxy.example:1080`. URL-encode credentials if supplied. SOCKS5 requires both username and password or neither; each provided field must be 1–255 UTF-8 bytes after decoding. HTTP(S) Basic usernames cannot contain a colon, even URL-encoded; passwords can. MTProxy links are not supported.
 - With `socks5://` the client resolves the Bot API hostname and can try another resolved address if SOCKS CONNECT fails for the chosen address, including on reply `8` (unsupported address type). With a positive `requestTimeoutMs`, each CONNECT except the last gets the time left in the attempt after the handshake divided by the number of addresses still to try (including the current one). A stalled response closes that socket and advances to the next address within the same attempt; the last address remains bounded by the overall deadline. A zero timeout adds no such limit. With `socks5h://` the proxy resolves the name; reply `8` ends the delivery without retrying or resolving the name locally. A proxy failure never triggers a direct connection.
@@ -77,7 +102,8 @@ Override these keys with `createMediaFormatter({ typeKey, urlKey, bufferKey, ...
 - Queue overflow follows `overflowStrategy`: `dropOldest`, `dropNewest`, or `block`.
 - For a direct transport stream, `end()` drains the queue. `destroy()` instead cancels built-in requests and retry or rate-limit waits, and discards queued logs without reporting a delivery error for the cancellation. It cannot interrupt user code that is already running.
 - Deduplication applies only to `sendMessage`; an entry is added to the dedup cache only after all message parts are delivered successfully.
-- Configuration errors disable the transport and print a warning by default; `failOnInitError: true` switches this behaviour to throwing.
+- Missing tokens, no usable chats and proxy configuration errors produce a warning and a no-op stream by default. They throw with `failOnInitError: true`. Tokens and string destinations are trimmed. Blank or non-integral numeric destinations are skipped.
+- When upgrading, check option values: invalid values throw regardless of `failOnInitError`. Use positive integers for `maxMessageLength` and optional `dedupMaxEntries`, finite retry and delay settings, and a finite `requestTimeoutMs` up to 2147483647 (0 disables the timer). Use string keys and an exact parse mode from the table.
 - The client retries `429`, `5xx`, and temporary network errors (including timeouts before HTTP headers). SOCKS authentication failures, SOCKS CONNECT replies `2` and `7`, and known certificate verification errors on the proxied route are not retried, including weak-key rejections. An unknown `UNSPECIFIED` error alone is not treated as permanent; TLS verification is not relaxed. If reading the body fails after `2xx`, the client does not resend the POST: the server may already have processed it.
 - If an HTTP(S) proxy rejects CONNECT with `429` or `5xx`, a permitted retry starts at the next resolved IP after the one that refused the tunnel, if there is another IP. This affects only the current delivery. CONNECT `403`/`407`, certificate errors, and Bot API responses do not trigger this rotation.
 - For a retryable CONNECT rejection, a valid proxy `Retry-After` (whole seconds or an HTTP date) sets a minimum wait alongside the normal backoff. Without an unambiguous valid value, only backoff applies. If the hint strictly exceeds `retryMaxDelay`, the current delivery fails immediately, without a wait or another CONNECT. At equality, a retry is still allowed if attempts remain. This threshold uses the configured `retryMaxDelay` even when `retryInitialDelay` is higher; backoff normalization does not raise it.
@@ -100,6 +126,10 @@ All keys are optional; the transport falls back to defaults when a heading is om
 
 ## Context and Extras
 
+The transport checks `contextKeys` in order. With `context: null`, it tries `ctx` next. Values such as `false`, `0` and `''` are retained. A present key marked for redaction stops the search.
+
+Automatic Extras also excludes `contextKeys`, even with `includeContext: false`. An explicit `extraKeys` list can opt a non-reserved alias such as `ctx` back in. An empty list or a list of reserved fields adds no Extras. Listing the root context key or `err` in `redactKeys` masks the entire block. This does not filter free text: the application is responsible for `msg`, explicit captions and custom `formatMessage` output.
+
 - Context is rendered inside a `<pre>` block.
 - The Extras section prints `key: value` pairs excluding reserved fields (`level`, `time`, `msg`, `context`, `err`).
 - Sensitive keys (`token`, `password`, `secret`, `authorization`, `cookie`, `apiKey`) are replaced with `[REDACTED]` by default.
@@ -108,6 +138,11 @@ All keys are optional; the transport falls back to defaults when a heading is om
 
 ## Telegram Limits
 
-- `sendPhoto` captions are limited to 1024 characters.
+- For `sendPhoto` and `sendDocument`, the transport truncates captions to the smaller of 1024 and `maxMessageLength` without splitting. The factory also applies `captionMaxLength` (0–1024, larger values are capped). Explicit `extra.caption` wins over text. Generated captions omit the file URL and byte fields.
+- Omitting `extra.parse_mode` inherits the global `parseMode`. Explicitly setting `parse_mode: undefined` disables markup for both truncation and delivery.
+- If truncated text (including its notice) or a truncated caption contains special characters for its Markdown or MarkdownV2 mode, the transport omits `parse_mode`. For a long message split into parts, this applies to all parts if the source contains those characters. Markers appear as plain text and original markup `entities` are not carried over. Messages and captions that fit keep their formatting.
+- `extra.caption_entities` accepts an array or its JSON representation for URLs, `file_id` and file uploads. If the formatter omits the mode or disables markup (`undefined`, an empty string or case-insensitive `'none'`), these ranges override the global `parseMode`. The global option does not accept `'none'`.
+- Supply offsets in the original caption: the transport clips ranges to the retained text, excluding the ellipsis, and drops ranges beyond the cut. The built-in client adjusts offsets for single CR or LF becoming CRLF in multipart, but not for JSON requests or a custom `send`.
+- Length counts UTF-16 units including markup. Non-HTML splitting keeps surrogate pairs intact even at width 1, but may split multi-code-point emoji. When an HTML tag and its contents or an entity cannot fit, the remainder may be truncated. Markdown balancing is not checked.
 - Maximum document size depends on the bot account (up to 50 MB for standard bots).
 - Use URLs and external object storage for bigger assets.
