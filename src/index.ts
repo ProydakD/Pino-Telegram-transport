@@ -297,7 +297,12 @@ export default function telegramTransport(options: TelegramTransportOptions) {
    */
   function handleError(error: unknown, request?: TelegramRequest) {
     if (normalized.onDeliveryError) {
-      normalized.onDeliveryError(error, request?.payload, request?.method);
+      try {
+        const result = normalized.onDeliveryError(error, request?.payload, request?.method);
+        void Promise.resolve(result).catch(reportObserverError);
+      } catch {
+        reportObserverError();
+      }
       return;
     }
 
@@ -412,6 +417,10 @@ export default function telegramTransport(options: TelegramTransportOptions) {
     }
     return splitText(text, maxLength);
   }
+}
+
+function reportObserverError(): void {
+  console.error('[pino-telegram] Ошибка обработчика onDeliveryError');
 }
 
 function shouldFailOnInitError(options: TelegramTransportOptions): boolean {
