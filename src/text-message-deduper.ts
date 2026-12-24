@@ -127,7 +127,7 @@ function createStableDedupValue(value: unknown): unknown {
   if (value && typeof value === 'object') {
     const entries = Object.entries(value as Record<string, unknown>)
       .filter(([, nestedValue]) => nestedValue !== undefined)
-      .sort(([leftKey], [rightKey]) => leftKey.localeCompare(rightKey))
+      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
       .map(([key, nestedValue]) => [key, createStableDedupValue(nestedValue)] as const);
 
     return Object.fromEntries(entries);
