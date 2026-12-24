@@ -70,7 +70,7 @@ export function buildDefaultMessage(
   const levelLabel = resolveLevel(log.level);
   const levelIcon = LEVEL_ICONS[levelLabel] ?? '';
   const timestamp = formatTimestamp(log.time);
-  const message = sanitizeMessage(log.msg ?? 'Message is missing');
+  const message = sanitizeMessage(log.msg);
   const headings = options.headings;
 
   const header = `${levelIcon ? `${levelIcon} ` : ''}${levelLabel} — <b>${message}</b>`;
@@ -114,7 +114,7 @@ export function buildCompactMessage(
   const levelLabel = resolveLevel(log.level);
   const levelIcon = LEVEL_ICONS[levelLabel] ?? '';
   const timestamp = formatTimestamp(log.time);
-  const message = sanitizeMessage(log.msg ?? 'Message is missing');
+  const message = sanitizeMessage(log.msg);
   const headings = options.headings;
 
   const header = `${levelIcon ? `${levelIcon} ` : ''}${levelLabel} ${escapeHtml(timestamp)} ${message}`;
@@ -161,8 +161,10 @@ function resolveLevel(level?: number): string {
  * @param message Исходное сообщение лога.
  * @returns Подготовленная строка для отправки в Telegram.
  */
-function sanitizeMessage(message: string): string {
-  return escapeHtml(message);
+function sanitizeMessage(message: unknown): string {
+  if (typeof message === 'string') return escapeHtml(message);
+  if (typeof message === 'number' || typeof message === 'boolean') return String(message);
+  return 'Message is missing';
 }
 
 /**

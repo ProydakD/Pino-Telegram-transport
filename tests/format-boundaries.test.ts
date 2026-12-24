@@ -51,3 +51,15 @@ it('masks an entire error block', async () => {
   expect(text).toContain('[REDACTED]');
   expect(text).not.toMatch(/MARKER|TRACE/);
 });
+
+it('handles scalar messages without dumping objects', async () => {
+  const { sent, text, errors } = await capture(
+    {},
+    [0, false, { token: 'MARKER' }].map((msg) => ({ level: 30, msg })),
+  );
+  expect(errors).toEqual([]);
+  expect(sent).toHaveLength(3);
+  expect(text).toContain('<b>0</b>');
+  expect(text).toContain('<b>false</b>');
+  expect(text).not.toContain('MARKER');
+});
