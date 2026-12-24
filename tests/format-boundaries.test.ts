@@ -45,6 +45,27 @@ it.each(['compact', 'verbose'] as const)('renders falsy context in %s', async (f
   }
 });
 
+it.each(['compact', 'verbose'] as const)(
+  'uses the next context alias after null in %s without duplicating Extras',
+  async (formatPreset) => {
+    const logs = [{ level: 30, context: null, ctx: { job: 'J42' } }];
+    const { text } = await capture({ formatPreset }, logs);
+    expect(text).toContain('Context');
+    expect(text.match(/J42/g)).toHaveLength(1);
+    expect(text).not.toContain('Extras');
+    for (const context of [false, 0, '']) {
+      const first = await capture({ formatPreset }, [{ ...logs[0], context }]);
+      expect(first.text).toContain('Context');
+      expect(first.text).not.toContain('J42');
+    }
+    const masked = await capture({ formatPreset, redactKeys: ['ctx'] }, logs);
+    expect(masked.text).toContain('[REDACTED]');
+    expect(masked.text).not.toContain('J42');
+    const hidden = await capture({ formatPreset, redactKeys: ['context'] }, logs);
+    expect(hidden.text).not.toContain('J42');
+  },
+);
+
 it('does not duplicate context aliases or implicitly re-enable context', async () => {
   const logs = [{ level: 30, ctx: 'MARKER' }];
   expect((await capture({}, logs)).text.match(/MARKER/g)).toHaveLength(1);
