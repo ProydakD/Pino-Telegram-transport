@@ -94,21 +94,16 @@ function createStructuredFormatter(
       filenameFromLog ?? (photo ? 'photo.jpg' : 'document.bin'),
       contentTypeFromLog ?? (photo ? 'image/jpeg' : 'application/octet-stream'),
     );
-    const supplied = readString(record[captionKey]);
-    if (media && supplied) {
-      const caption = truncateCaption(supplied, captionLimit);
-      return {
-        text: caption,
-        method: photo ? 'sendPhoto' : 'sendDocument',
-        extra: { [messageType]: media, caption },
-      };
+    let source = readString(record[captionKey]);
+    if (!media || !source) {
+      const log = { ...input.log };
+      delete log[bufferKey];
+      delete log[urlKey];
+      const base = buildTextMessage({ ...input, log }, input.options);
+      if (!media) return base;
+      source = base.text;
     }
-    const log = { ...input.log };
-    delete log[bufferKey];
-    delete log[urlKey];
-    const base = buildTextMessage({ ...input, log }, input.options);
-    if (!media) return base;
-    const caption = truncateCaption(base.text, captionLimit);
+    const caption = truncateCaption(source, captionLimit);
     return {
       text: caption,
       method: photo ? 'sendPhoto' : 'sendDocument',
