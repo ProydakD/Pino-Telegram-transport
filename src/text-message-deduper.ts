@@ -77,7 +77,7 @@ export function createTextMessageDedupKey(
     log: createStableDedupValue(removeTopLevelTime(log)),
     requestMetadata: textRequests.map((request) => ({
       method: request.method,
-      payload: removeMessageText(request.payload),
+      payload: createStableDedupValue(removeMessageText(request.payload)),
     })),
   });
 }
