@@ -2,6 +2,77 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.2.0](https://github.com/ProydakD/pino-telegram-transport/compare/v2.1.0...v2.2.0) (2026-12-24)
+
+При обновлении проверьте [настройки транспорта](docs/configuration.ru.md): некорректные лимиты, задержки и списки ключей теперь вызывают ошибку при инициализации даже при `failOnInitError: false`. Фильтры `minLevel` для транспорта и чатов одинаково обрабатывают `40`, `"40"` и `"warn"`.
+
+### Features
+
+* **formatter:** скрывать стек ошибки при `includeErrorStack: false` ([098dadb](https://github.com/ProydakD/pino-telegram-transport/commit/098dadb83accbac16c498e4f661439238083fec9))
+* **formatter:** скрывать время во встроенных форматтерах при `includeTimestamp: false` ([2b08484](https://github.com/ProydakD/pino-telegram-transport/commit/2b08484096127292fb29231fee67e9f90881676e))
+* **transport:** ограничивать число ключей дедупликации с помощью `dedupMaxEntries` ([fab4ecd](https://github.com/ProydakD/pino-telegram-transport/commit/fab4ecd2bbfa9cf8eb300e46e468a85a218a0810))
+* **cycles:** уточнить публичные типы для форматтеров ([e993ac2](https://github.com/ProydakD/pino-telegram-transport/commit/e993ac26a2b25604fb54bb08833a5e5d6d43eac5))
+
+
+### Bug Fixes
+
+* исправить подписи MarkdownV2, уровни Pino и дедупликацию URL ([34265ac](https://github.com/ProydakD/pino-telegram-transport/commit/34265ac4321a7f068c804edcc50741009066f7df))
+* сохранить уровни Pino и разметку подписей при загрузке файлов ([5a40cf4](https://github.com/ProydakD/pino-telegram-transport/commit/5a40cf44bd23a6247b642c9fda7e166ef4a7a806))
+* сохранить уровни Pino, методы отправки и разметку подписей ([6aafba2](https://github.com/ProydakD/pino-telegram-transport/commit/6aafba23cb5477ecb5f194635a6cf89822b1b956))
+* **cycles:** валидировать глобальный режим форматирования ([28e6826](https://github.com/ProydakD/pino-telegram-transport/commit/28e6826857e812cb78cd2fe9ba66dfec9f95439e))
+* **cycles:** избежать тихого искажения некорректных байтов ([d67bb54](https://github.com/ProydakD/pino-telegram-transport/commit/d67bb54f7f7d57729b1933f278472f52e2291db9))
+* **cycles:** изолировать отказ наблюдателя доставки ([4c8127c](https://github.com/ProydakD/pino-telegram-transport/commit/4c8127cdf14d5adfea61abc2fc4df13a78288bd5))
+* **cycles:** изолировать сбой форматирования одного адреса ([706a610](https://github.com/ProydakD/pino-telegram-transport/commit/706a6103b3edb954083d40c8f405ea34704b1041))
+* **cycles:** изолировать списки полей после настройки ([a6b3d63](https://github.com/ProydakD/pino-telegram-transport/commit/a6b3d6322b9d9624062944973e96ac268e0400d6))
+* **cycles:** исключить загруженные байты из автоподписи ([3d81be4](https://github.com/ProydakD/pino-telegram-transport/commit/3d81be466856cabcb85844c2f4e5fc30d07bce39))
+* **cycles:** исключить ложный успех при NaN попыток ([d6b4f00](https://github.com/ProydakD/pino-telegram-transport/commit/d6b4f005d08158f1d12ddccae4dcec2e9a7cf02c))
+* **cycles:** исключить пустой блок ошибки ([b27f4ff](https://github.com/ProydakD/pino-telegram-transport/commit/b27f4ffec79c5edea06cccd92ea77d803532199e))
+* **cycles:** исключить пустой HTML-фрагмент при малом лимите ([c362fd3](https://github.com/ProydakD/pino-telegram-transport/commit/c362fd36fd2f9d999a0fb8915eb8650c7ceda1b8))
+* **cycles:** маскировать весь блок ошибки по ключу err ([2e0e6a2](https://github.com/ProydakD/pino-telegram-transport/commit/2e0e6a2e62f6c32b7eb2979fec500c2afbc3819d))
+* **cycles:** не выключать дедлайн из-за бесконечного значения ([a60a900](https://github.com/ProydakD/pino-telegram-transport/commit/a60a90088ebc03e9c36dba3af3134188f3c3171e))
+* **cycles:** не допустить переполнения таймера запроса ([40b63f3](https://github.com/ProydakD/pino-telegram-transport/commit/40b63f3a1296fcb049ab477212753dc4bbbcec1c))
+* **cycles:** не дублировать псевдонимы контекста в Extras ([dc41e44](https://github.com/ProydakD/pino-telegram-transport/commit/dc41e44e0b47af440d208768faadd05bb03b5ce3))
+* **cycles:** не отправлять записи без уровня в silent ([3d60e86](https://github.com/ProydakD/pino-telegram-transport/commit/3d60e86b4a10162b0e3bb554fc5256d421bf02dc))
+* **cycles:** не печатать фрагмент ошибочного JSON ([8d4db53](https://github.com/ProydakD/pino-telegram-transport/commit/8d4db53fa4e2160444eefdec851c5f5ea91ac1e2))
+* **cycles:** обеспечить честное ограничение очереди block ([5330296](https://github.com/ProydakD/pino-telegram-transport/commit/53302961c4f34de7da7b87be3443cb6270953a3c))
+* **cycles:** обрабатывать пробельный токен как отсутствующий ([f068386](https://github.com/ProydakD/pino-telegram-transport/commit/f0683860385f3b775c94c28861b7829399054b38))
+* **cycles:** обработать нестандартный тип msg без потери записи ([6e7ffa4](https://github.com/ProydakD/pino-telegram-transport/commit/6e7ffa4d3c28aff5a6ce5a0f848da8307cb1ef12))
+* **cycles:** отклонять ошибочные списки ключей заранее ([52e1a9f](https://github.com/ProydakD/pino-telegram-transport/commit/52e1a9fe6d985cd24270a7567dcef2e4d954f761))
+* **cycles:** отличать объект лога от произвольного JSON ([32a54a5](https://github.com/ProydakD/pino-telegram-transport/commit/32a54a5d3983134c99c4a0a75b25e6e5ac7c7a15))
+* **cycles:** отфильтровать пустые идентификаторы чатов ([c95c92b](https://github.com/ProydakD/pino-telegram-transport/commit/c95c92b03dc5e3c5f376789cca23c275c0cb4c82))
+* **cycles:** отчитываться о каждом отброшенном событии ([65a9dc7](https://github.com/ProydakD/pino-telegram-transport/commit/65a9dc798421a9703cc8fbd955069e5fe596816c))
+* **cycles:** получить детерминированный порядок имён полей ([86c7195](https://github.com/ProydakD/pino-telegram-transport/commit/86c71954399aef41a1a2fd7d327378dd16752993))
+* **cycles:** применить маскирование к имени самого контекста ([23a1f1e](https://github.com/ProydakD/pino-telegram-transport/commit/23a1f1e5b9b9f2ff449855bf9fffd7f7cf12e0f1))
+* **cycles:** проверять числа для задержек и backoff ([1097bc4](https://github.com/ProydakD/pino-telegram-transport/commit/1097bc4402576346a5149a180bd88bbc77b5ed73))
+* **cycles:** проверять ширину сообщения при создании транспорта ([39fe6d6](https://github.com/ProydakD/pino-telegram-transport/commit/39fe6d64992514ae28bdb14c44df42ffb0d75fe3))
+* **cycles:** пропускать пробельные строки без ложных ошибок ([0da5307](https://github.com/ProydakD/pino-telegram-transport/commit/0da530784f9eea67bec222d1fee7970a4dfb76db))
+* **cycles:** различать нулевой и отсутствующий уровень ([d16cdfa](https://github.com/ProydakD/pino-telegram-transport/commit/d16cdfa8bb799849479e6f240c0717da1391cf02))
+* **cycles:** соблюдать пустой список Extras ([1166a57](https://github.com/ProydakD/pino-telegram-transport/commit/1166a576681132cea4474c64b29af6e255fdace6))
+* **cycles:** согласовать пробелы в типе медиа с остальными полями ([8f44286](https://github.com/ProydakD/pino-telegram-transport/commit/8f4428620d6c1795950b0633fbb4b8855b05a2cb))
+* **cycles:** сохранить имя для обёртки без метаданных ([352af13](https://github.com/ProydakD/pino-telegram-transport/commit/352af138148c1231a570a4e3f3a8615850aa8daa))
+* **cycles:** сохранить ложные и нулевые значения контекста ([521cb68](https://github.com/ProydakD/pino-telegram-transport/commit/521cb68274cce60ca2dac59a81c50272618e6c79))
+* **cycles:** сохранить пары UTF-16 при разбиении ([9ad3be3](https://github.com/ProydakD/pino-telegram-transport/commit/9ad3be3be51f2c37909e8d9cd514417a2059695a))
+* **cycles:** сравнивать метаданные независимо от порядка ключей ([0291d46](https://github.com/ProydakD/pino-telegram-transport/commit/0291d4699b48b77c12e1373a0fd006a9a2949e3b))
+* **cycles:** убрать задержку первой отправки при нулевых часах ([2ea1437](https://github.com/ProydakD/pino-telegram-transport/commit/2ea14378f3318bec54c09448ced3395b51239cb5))
+* **cycles:** унифицировать обработку ошибок в форматтерах ([4c4aabe](https://github.com/ProydakD/pino-telegram-transport/commit/4c4aabe322861e3a7e114fed8a4f61c114e1b39a))
+* **cycles:** установить предел подписи для прямого вызова пресета ([bf3f81a](https://github.com/ProydakD/pino-telegram-transport/commit/bf3f81a3c827947bff44573ead9cf3f3319e7624))
+* **cycles:** устранить повреждение символа перед многоточием ([3b14132](https://github.com/ProydakD/pino-telegram-transport/commit/3b14132a852c8abee19c80c44c665bad7be7ba73))
+* **cycles:** учитывать режим форматтера при усечении ([25e620e](https://github.com/ProydakD/pino-telegram-transport/commit/25e620e2a2b526df9986698740d36b62035013b6))
+* **cycles:** учитывать явную подпись в общем ограничении ([37a7a3d](https://github.com/ProydakD/pino-telegram-transport/commit/37a7a3dbab9e977a07a60a4e8ec58bdc7f015387))
+* **formatter:** искать следующий ключ контекста после null ([7eaff63](https://github.com/ProydakD/pino-telegram-transport/commit/7eaff637fa3d03ffca8d4c941c1d4b7b63cb2137))
+* **formatter:** исключить отключённый стек до маскирования ошибки ([3fc7646](https://github.com/ProydakD/pino-telegram-transport/commit/3fc76464fbd9dd21d54a68835815171118cb1fa5))
+* **formatter:** не отправлять пустые части длинных сообщений ([d3afb57](https://github.com/ProydakD/pino-telegram-transport/commit/d3afb57d23852d005252c789713b8f972c9f0983))
+* **formatter:** отключать Markdown при разрыве разметки ([dcaa18d](https://github.com/ProydakD/pino-telegram-transport/commit/dcaa18dbddbaf8f403fbc06899d19021736b32b0))
+* **formatter:** распознавать parse_mode без учёта регистра ([84b9805](https://github.com/ProydakD/pino-telegram-transport/commit/84b9805aac1e960b2a45eaa55371b0eb7491febd))
+* **formatter:** сохранять невыбранные поля контекста в Extras ([146de05](https://github.com/ProydakD/pino-telegram-transport/commit/146de05c8b5483df230b9bafbed45b9661c59e80))
+* **formatter:** читать поля форматтера один раз на сообщение ([011fa71](https://github.com/ProydakD/pino-telegram-transport/commit/011fa71629a428fe0d9ba5505dbd0c01defd12c1))
+* **media:** отключить разбор Markdown при срезе разметки подписи ([24ccf8c](https://github.com/ProydakD/pino-telegram-transport/commit/24ccf8cfddcc3c6ec2cb9fa7b906fae7919e5062))
+* **media:** сохранить поля из toJSON при пересчёте диапазонов подписи ([0d5fe3e](https://github.com/ProydakD/pino-telegram-transport/commit/0d5fe3ea93852934ba806850d4c6cd817266a628))
+* **media:** сохранить ссылки в подписях медиа по URL и file_id ([ef84c4b](https://github.com/ProydakD/pino-telegram-transport/commit/ef84c4bc37ae5752cf1fcf5a01c1c72f2478ba93))
+* **media:** сохранить ссылки при parse_mode none ([dff1308](https://github.com/ProydakD/pino-telegram-transport/commit/dff1308fcd1f32560684044a78bf7531cd78f2b0))
+* **proxy:** дождаться TLS перед передачей туннеля HTTP-клиенту ([0217785](https://github.com/ProydakD/pino-telegram-transport/commit/02177850b1bb573297325260cdab2740f74089be))
+* **transport:** учитывать строковые уровни Pino при фильтрации ([5d2b45c](https://github.com/ProydakD/pino-telegram-transport/commit/5d2b45c0a91912e0fc5b5552f49372709a92be41))
+
 ## [2.1.0](https://github.com/ProydakD/pino-telegram-transport/compare/v2.0.1...v2.1.0) (2026-12-02)
 
 
