@@ -428,12 +428,26 @@ export function truncateText(
 export function truncateCaption(
   text: string,
   maxLength: number,
-  parseMode: NormalizedOptions['parseMode'],
+  parseMode: NormalizedOptions['parseMode'] | undefined,
 ): string {
   const limit = Math.min(maxLength, MAX_CAPTION_LENGTH);
   if (parseMode === 'HTML') return truncateHtml(text, limit).text;
   // В MarkdownV2 обычные точки требуют экранирования.
   return truncateText(text, limit, parseMode === 'MarkdownV2' ? '…' : TRUNCATION_SUFFIX).text;
+}
+
+export function isCaptionRange(entity: unknown): entity is { offset: number; length: number } {
+  if (!entity || typeof entity !== 'object' || !('offset' in entity) || !('length' in entity))
+    return false;
+  const { offset, length } = entity;
+  return (
+    typeof offset === 'number' &&
+    Number.isSafeInteger(offset) &&
+    offset >= 0 &&
+    typeof length === 'number' &&
+    Number.isSafeInteger(length) &&
+    length > 0
+  );
 }
 
 /** Диапазоны заданы в UTF-16 для обычного текста, без добавленного многоточия. */
@@ -448,12 +462,8 @@ export function truncateCaptionWithEntities(
   const prefixLength = Math.max(0, caption.length - TRUNCATION_SUFFIX.length);
   const clipped = [];
   for (const entity of entities) {
-    if (!entity || typeof entity !== 'object' || !('offset' in entity) || !('length' in entity))
-      continue;
+    if (!isCaptionRange(entity) || entity.offset >= prefixLength) continue;
     const { offset, length } = entity;
-    if (typeof offset !== 'number' || typeof length !== 'number') continue;
-    if (!Number.isSafeInteger(offset) || offset < 0 || offset >= prefixLength) continue;
-    if (!Number.isSafeInteger(length) || length <= 0) continue;
     const end = Math.min(offset + length, prefixLength);
     if (safeTextEnd(text, offset) !== offset || safeTextEnd(text, end) !== end) continue;
     clipped.push(end === offset + length ? entity : { ...entity, length: end - offset });

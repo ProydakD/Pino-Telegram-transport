@@ -10,7 +10,7 @@ import {
 } from './utils';
 import { FormatMessageInput, FormatMessageResult, NormalizedOptions, PinoLog } from './types';
 
-const LEVEL_LABELS: Record<string, string> = {
+const LEVEL_LABELS: Record<number, string> = {
   10: 'TRACE',
   20: 'DEBUG',
   30: 'INFO',
@@ -57,19 +57,25 @@ export async function buildMessage(
     const { extra } = result;
     const caption = extra?.caption;
     const source = typeof caption === 'string' ? caption : result.text;
-    const entities = extra?.caption_entities;
-    if (Array.isArray(entities) && !extra?.parse_mode) {
+    const raw = extra?.caption_entities;
+    const fields: Record<string, unknown> = { ...extra };
+    const media = method === 'sendPhoto' ? fields.photo : fields.document;
+    const entities = fields.parse_mode ? undefined : readCaptionEntities(raw, media);
+    if (entities) {
       const limited = truncateCaptionWithEntities(source, options.maxMessageLength, entities);
-      return {
-        method,
-        text: limited.caption,
-        extra: { ...extra, parse_mode: undefined, ...limited },
-      };
+      Object.assign(fields, limited);
+      fields.parse_mode = undefined;
+      // Пользовательский send получает поле в том же формате, что и у форматтера.
+      if (options.send && typeof raw === 'string') {
+        fields.caption_entities =
+          limited.caption === source ? raw : JSON.stringify(limited.caption_entities);
+      }
+      return { method, text: limited.caption, extra: fields };
     }
 
-    const mode = resolveMessageParseMode(extra, options.parseMode);
+    const mode = resolveMessageParseMode(fields, options.parseMode);
     const text = truncateCaption(source, options.maxMessageLength, mode);
-    const fields: Record<string, unknown> = { ...extra, caption: text };
+    fields.caption = text;
     // После усечения разметки исходные координаты нельзя переносить на новую подпись.
     if (text !== source) delete fields.caption_entities;
     return { method, text, extra: fields };
@@ -79,6 +85,19 @@ export async function buildMessage(
     options.maxMessageLength,
     resolveMessageParseMode(result.extra, options.parseMode),
   );
+}
+
+function readCaptionEntities(value: unknown, media: unknown): unknown[] | undefined {
+  if (Array.isArray(value)) return value;
+  // Строковый список допустим в multipart, но не в JSON-запросе с URL или file_id.
+  if (typeof value !== 'string' || typeof media === 'string') return undefined;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : undefined;
+  } catch {
+    // Невалидные координаты нельзя переносить на усечённый текст.
+    return undefined;
+  }
 }
 
 /**
@@ -152,13 +171,21 @@ function appendLogSections(
  * Поддерживает числа, их стандартные строковые представления и имена из formatters.level.
  *
  * @param level Уровень из входной записи.
- * @returns Название уровня в верхнем регистре.
+ * @returns Стандартная метка или исходное имя/число пользовательского уровня.
  */
 function resolveLevel(level: unknown): string {
   if (typeof level === 'string') {
-    if (Object.prototype.hasOwnProperty.call(LEVEL_LABELS, level)) return LEVEL_LABELS[level];
     const label = level.trim().toUpperCase();
-    return KNOWN_LEVELS.has(label) ? label : 'INFO';
+    if (KNOWN_LEVELS.has(label)) return label;
+
+    const numeric = Number(level);
+    if (String(numeric) !== level) {
+      // Только имена, не разметка, свойства прототипа или записи вроде 050 и 5e1.
+      return /^\p{L}[\p{L}\p{N}_-]*$/u.test(level) && !(level in Object.prototype)
+        ? `LEVEL ${level}`
+        : 'INFO';
+    }
+    level = numeric;
   }
   if (typeof level !== 'number' || !Number.isFinite(level)) {
     return 'INFO';
@@ -275,7 +302,7 @@ function extractExtras(
 function ensureMaxLength(
   result: FormatMessageResult,
   maxLength: number,
-  parseMode: NormalizedOptions['parseMode'],
+  parseMode: NormalizedOptions['parseMode'] | undefined,
 ): FormatMessageResult {
   const { text, extra, method } = result;
   const truncate = parseMode === 'HTML' ? truncateHtml : truncateText;
@@ -300,7 +327,9 @@ function ensureMaxLength(
 export function resolveMessageParseMode(
   extra: FormatMessageResult['extra'],
   fallback: NormalizedOptions['parseMode'],
-): NormalizedOptions['parseMode'] {
-  const mode = extra?.parse_mode;
-  return mode === 'HTML' || mode === 'Markdown' || mode === 'MarkdownV2' ? mode : fallback;
+): NormalizedOptions['parseMode'] | undefined {
+  // Как при копировании extra в payload: отсутствие ключа наследует режим, undefined сбрасывает.
+  if (!extra || !Object.prototype.propertyIsEnumerable.call(extra, 'parse_mode')) return fallback;
+  const mode = extra.parse_mode;
+  return mode === 'HTML' || mode === 'Markdown' || mode === 'MarkdownV2' ? mode : undefined;
 }

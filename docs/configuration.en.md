@@ -60,6 +60,7 @@ stream.end(row + '\n' + row + '\n');
 ```
 
 - Uses level emojis (`🔍`, `🐛`, `ℹ️`, `⚠️`, `❗️`, `💀`) and block headings.
+- Both presets display custom level `55` and the string `"55"` as `LEVEL 55`, and the name `critical` as `LEVEL critical`. Use names starting with a letter, followed by letters, digits, hyphens or underscores. This affects display, not `minLevel` filtering.
 - Truncates the message according to `maxMessageLength` without breaking HTML tags or entities.
 - With `splitLongMessages: true`, long `sendMessage` payloads are delivered as multiple parts instead of truncation.
 - With `dedupWindowMs > 0`, repeated text events for the same target are suppressed inside the configured window.
@@ -136,7 +137,8 @@ Automatic Extras also excludes `contextKeys`, even with `includeContext: false`.
 ## Telegram Limits
 
 - For `sendPhoto` and `sendDocument`, the transport truncates captions to the smaller of 1024 and `maxMessageLength` without splitting. The factory also applies `captionMaxLength` (0–1024, larger values are capped). Explicit `extra.caption` wins over text. Generated captions omit the file URL and byte fields.
-- If a formatter supplies an `extra.caption_entities` array without `extra.parse_mode`, the transport skips the global `parseMode`. When truncating the caption, it clips ranges to the retained text, excluding the ellipsis, and drops ranges beyond the cut.
+- Omitting `extra.parse_mode` inherits the global `parseMode`. Explicitly setting `parse_mode: undefined` disables markup for both truncation and delivery.
+- An `extra.caption_entities` array without an explicit mode overrides the global `parseMode`. File uploads also accept a JSON-encoded array. Supply offsets in the original caption: the transport clips ranges to the retained text, excluding the ellipsis, and drops ranges beyond the cut. The built-in client adjusts offsets for single CR or LF becoming CRLF in multipart, but not for JSON requests or a custom `send`.
 - Length counts UTF-16 units including markup. Non-HTML splitting keeps surrogate pairs intact even at width 1, but may split multi-code-point emoji. When an HTML tag and its contents or an entity cannot fit, the remainder may be truncated. Markdown balancing is not checked.
 - Maximum document size depends on the bot account (up to 50 MB for standard bots).
 - Use URLs and external object storage for bigger assets.

@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { createMediaFormatter } from '../src';
+import { createMediaFormatter, type TelegramTransportOptions } from '../src';
 import { capture } from './capture';
 it('keeps bytes out of generated captions', async () => {
   const { text, sent } = await capture({}, [
@@ -126,6 +126,154 @@ it('caps document entities at the media limit and skips ranges inside a surrogat
     },
   ]);
 });
+
+async function requestBody(
+  formatMessage: TelegramTransportOptions['formatMessage'],
+  maxMessageLength: number,
+) {
+  const post = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"ok":true}'));
+  try {
+    const { errors } = await capture({ formatMessage, maxMessageLength, send: undefined });
+    expect(errors).toEqual([]);
+    expect(post).toHaveBeenCalledOnce();
+    // Let Node encode the fields, rather than inspecting FormData before serialization.
+    return new Response(post.mock.calls[0][1]?.body);
+  } finally {
+    post.mockRestore();
+  }
+}
+
+it.each(['sendPhoto', 'sendDocument'] as const)(
+  'measures %s entities against the transmitted caption only in multipart',
+  async (method) => {
+    const field = method === 'sendPhoto' ? 'photo' : 'document';
+    const caption = 'OK\n😀 next';
+    const entities = [
+      { type: 'bold', offset: 0, length: caption.length },
+      { type: 'italic', offset: 3, length: 2 },
+    ];
+    const format = (media: string | Buffer, caption_entities: unknown) => () => ({
+      method,
+      text: caption,
+      extra: { [field]: media, parse_mode: undefined, caption_entities },
+    });
+    for (const list of [entities, JSON.stringify(entities)]) {
+      const body = await requestBody(format(Buffer.from('file'), list), 8);
+      const form = await body.formData();
+      expect(form.get('caption')).toBe('OK\r\n😀...');
+      expect(form.has('parse_mode')).toBe(false);
+      expect(JSON.parse(String(form.get('caption_entities')))).toEqual([
+        { type: 'bold', offset: 0, length: 6 },
+        { type: 'italic', offset: 4, length: 2 },
+      ]);
+    }
+    const json = await requestBody(format('id', entities), 8);
+    expect(await json.json()).toMatchObject({
+      caption: 'OK\n😀...',
+      caption_entities: [{ type: 'bold', offset: 0, length: 5 }, entities[1]],
+    });
+  },
+);
+
+it('adjusts both ends across mixed line breaks without expanding existing CRLF twice', async () => {
+  const body = await requestBody(
+    () => ({
+      method: 'sendDocument',
+      text: 'A\rB\nC\r\n😀 tail',
+      extra: {
+        document: Buffer.from('file'),
+        caption_entities: [{ type: 'bold', offset: 2, length: 7 }],
+      },
+    }),
+    40,
+  );
+  const form = await body.formData();
+  expect(form.get('caption')).toBe('A\r\nB\r\nC\r\n😀 tail');
+  expect(JSON.parse(String(form.get('caption_entities')))).toEqual([
+    { type: 'bold', offset: 3, length: 8 },
+  ]);
+});
+
+it('keeps links and clips serialized multipart entities like arrays', async () => {
+  const link = { type: 'text_link', offset: 0, length: 6, url: 'https://example.org' };
+  const entities = [
+    link,
+    { type: 'bold', offset: 0, length: 13 },
+    { type: 'italic', offset: 7, length: 6 },
+  ];
+  for (const caption_entities of [entities, JSON.stringify(entities)]) {
+    const body = await requestBody(
+      () => ({
+        method: 'sendDocument',
+        text: 'Report failed',
+        extra: { document: Buffer.from('file'), parse_mode: undefined, caption_entities },
+      }),
+      9,
+    );
+    const form = await body.formData();
+    expect(form.get('caption')).toBe('Report...');
+    expect(JSON.parse(String(form.get('caption_entities')))).toEqual([
+      link,
+      { type: 'bold', offset: 0, length: 6 },
+    ]);
+  }
+});
+
+it('preserves serialized entities and LF offsets for a custom send', async () => {
+  const caption = 'OK\n😀 next';
+  const bold = { type: 'bold', offset: 0, length: caption.length };
+  const serialized = JSON.stringify([bold], null, 2);
+  const formatMessage = () => ({
+    method: 'sendDocument' as const,
+    text: caption,
+    extra: { document: Buffer.from('file'), caption_entities: serialized },
+  });
+  const full = await capture({ formatMessage });
+  expect(full.sent).toMatchObject([{ caption, caption_entities: serialized }]);
+  const short = await capture({ formatMessage, maxMessageLength: 8 });
+  expect(short.sent).toMatchObject([
+    { caption: 'OK\n😀...', caption_entities: JSON.stringify([{ ...bold, length: 5 }]) },
+  ]);
+});
+
+it.each(['not JSON', '{}', 'null'])(
+  'drops %s rather than retaining stale coordinates',
+  async (caption_entities) => {
+    const body = await requestBody(
+      () => ({
+        method: 'sendPhoto',
+        text: 'Report failed',
+        extra: { photo: Buffer.from('file'), parse_mode: undefined, caption_entities },
+      }),
+      9,
+    );
+    const form = await body.formData();
+    expect(form.get('caption')).toBe('Report...');
+    expect(form.has('caption_entities')).toBe(false);
+  },
+);
+
+it.each([
+  [20, '<worker-7> upload...'],
+  [23, '<worker-7> upload fa...'],
+  [40, '<worker-7> upload failed'],
+] as const)(
+  'honours an explicit parse_mode reset at width %i',
+  async (maxMessageLength, expected) => {
+    const caption = '<worker-7> upload failed';
+    for (const extra of [{}, { caption_entities: [] }]) {
+      const { sent } = await capture({
+        maxMessageLength,
+        formatMessage: () => ({
+          method: 'sendPhoto',
+          text: 'unused',
+          extra: { photo: 'id', caption, parse_mode: undefined, ...extra },
+        }),
+      });
+      expect(sent).toMatchObject([{ caption: expected, parse_mode: undefined }]);
+    }
+  },
+);
 
 it.each(['photo', 'document'])(
   'truncates MarkdownV2 %s captions within the limit',

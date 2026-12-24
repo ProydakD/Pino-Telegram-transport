@@ -9,6 +9,17 @@ it('honours the actual parse_mode when truncating', async () => {
   expect(text).toBe('<b>ab...</b>');
 });
 
+it('treats a parse_mode reset as plain text when truncating or splitting', async () => {
+  const text = '<worker-7> upload failed';
+  const formatMessage = () => ({ text, extra: { parse_mode: undefined } });
+  const options = { maxMessageLength: 20, formatMessage };
+  const truncated = await capture(options);
+  expect(truncated.text).toBe('<worker-7> upload...');
+  const split = await capture({ ...options, splitLongMessages: true });
+  expect(split.sent).toHaveLength(2);
+  expect(split.text).toBe(text);
+});
+
 it('does not widen an empty extras selection', async () => {
   for (const extraKeys of [[], ['msg', 'time']]) {
     expect((await capture({ extraKeys }, [{ level: 30, other: 123 }])).text).not.toContain('other');
@@ -89,12 +100,35 @@ it.each(['compact', 'verbose'] as const)(
   },
 );
 
+it.each(['compact', 'verbose'] as const)(
+  'preserves custom Pino numbers and names in %s',
+  async (formatPreset) => {
+    const options = { formatPreset, includeTimestamp: false };
+    const numeric = await capture(options, [{ level: 55 }, { level: 0 }]);
+    const decimal = await capture(options, [{ level: '55' }, { level: '0' }]);
+    expect(decimal.sent).toEqual(numeric.sent);
+    expect(decimal.text).toContain('LEVEL 55');
+    const named = await capture(options, [{ level: 'critical' }]);
+    expect(named.text).toContain('LEVEL critical');
+  },
+);
+
 it('does not coerce arbitrary strings to Pino levels', async () => {
+  const invalid = [
+    '050',
+    '5e1',
+    '0x32',
+    '50.0',
+    'constructor',
+    'NaN',
+    'Infinity',
+    '<b>critical</b>',
+  ];
   const { text } = await capture(
     {},
-    ['050', '5e1', '0x32', '50.0', 'constructor'].map((level) => ({ level })),
+    invalid.map((level) => ({ level })),
   );
-  expect(text.match(/ℹ️ INFO/g)).toHaveLength(5);
+  expect(text.match(/ℹ️ INFO/g)).toHaveLength(invalid.length);
 });
 
 it('distinguishes level zero from a missing level', async () => {
