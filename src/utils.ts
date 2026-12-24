@@ -95,6 +95,14 @@ export function normalizeOptions(options: TelegramTransportOptions): NormalizedD
       ? [options.contextKeys]
       : DEFAULT_CONTEXT_KEYS;
 
+  if (!contextKeys.every((key) => typeof key === 'string'))
+    throw new Error('contextKeys должен содержать строки');
+  if (
+    options.extraKeys != null &&
+    (!Array.isArray(options.extraKeys) ||
+      !options.extraKeys.every((key) => typeof key === 'string'))
+  )
+    throw new Error('extraKeys должен быть массивом строк');
   const maxMessageLength = options.maxMessageLength ?? DEFAULT_MAX_LENGTH;
   if (!Number.isSafeInteger(maxMessageLength) || maxMessageLength < 1) {
     throw new Error('maxMessageLength должен быть положительным целым числом');
