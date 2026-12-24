@@ -78,8 +78,7 @@ function createStructuredFormatter(
   return (input) => {
     const record = input.log as Record<string, unknown>;
 
-    const typeValue = record[typeKey];
-    const messageType = typeof typeValue === 'string' ? typeValue.toLowerCase() : undefined;
+    const messageType = readString(record[typeKey])?.toLowerCase();
     if (messageType !== 'photo' && messageType !== 'document') {
       return buildTextMessage(input, input.options);
     }
