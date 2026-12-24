@@ -52,6 +52,51 @@ it.each(['sendPhoto', 'sendDocument'] as const)(
   },
 );
 
+it('retains a caption provided by non-enumerable getters', async () => {
+  const extra = Object.defineProperties(
+    { photo: 'id' },
+    {
+      caption: { get: () => 'Report failed' },
+      caption_entities: { get: () => [{ type: 'bold', offset: 0, length: 13 }] },
+    },
+  );
+  const { sent } = await capture({
+    maxMessageLength: 9,
+    formatMessage: () => ({ method: 'sendPhoto', text: 'fallback', extra }),
+  });
+  expect(sent).toMatchObject([
+    { caption: 'Report...', caption_entities: [{ type: 'bold', offset: 0, length: 6 }] },
+  ]);
+});
+
+it('reads each lazy caption and its entities once per attachment', async () => {
+  const captions = ['Report failed', 'Second report'];
+  const types = ['bold', 'italic'];
+  const { sent } = await capture(
+    {
+      maxMessageLength: 9,
+      formatMessage: () => ({
+        method: 'sendDocument',
+        text: 'fallback',
+        extra: {
+          document: 'id',
+          get caption() {
+            return captions.shift();
+          },
+          get caption_entities() {
+            return [{ type: types.shift(), offset: 0, length: 6 }];
+          },
+        },
+      }),
+    },
+    [{ level: 30 }, { level: 30 }],
+  );
+  expect(sent).toMatchObject([
+    { caption: 'Report...', caption_entities: [{ type: 'bold', offset: 0, length: 6 }] },
+    { caption: 'Second...', caption_entities: [{ type: 'italic', offset: 0, length: 6 }] },
+  ]);
+});
+
 it.each(['sendPhoto', 'sendDocument'] as const)(
   'keeps %s caption entities on the retained UTF-16 prefix only',
   async (method) => {

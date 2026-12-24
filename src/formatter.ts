@@ -48,17 +48,13 @@ export async function buildMessage(
     ? await options.formatMessage(input)
     : buildDefaultMessage(input, options);
 
-  const { method } = result;
-  if ((method ?? 'sendMessage') === 'sendMessage' && options.splitLongMessages) {
-    return result;
-  }
-
+  const { method, extra } = result;
+  // Геттеры форматтера должны дать одни и те же значения для усечения и отправки.
+  const fields: Record<string, unknown> = { ...extra };
   if (method === 'sendPhoto' || method === 'sendDocument') {
-    const { extra } = result;
-    const caption = extra?.caption;
+    const caption = 'caption' in fields ? fields.caption : extra?.caption;
     const source = typeof caption === 'string' ? caption : result.text;
-    const raw = extra?.caption_entities;
-    const fields: Record<string, unknown> = { ...extra };
+    const raw = 'caption_entities' in fields ? fields.caption_entities : extra?.caption_entities;
     const explicitNone =
       typeof fields.parse_mode === 'string' && fields.parse_mode.toLowerCase() === 'none';
     const entities = !fields.parse_mode || explicitNone ? readCaptionEntities(raw) : undefined;
@@ -81,10 +77,12 @@ export async function buildMessage(
     if (limited.caption !== source) delete fields.caption_entities;
     return { method, text: limited.caption, extra: fields };
   }
+  const message = { method, text: result.text, extra: fields };
+  if (options.splitLongMessages) return message;
   return ensureMaxLength(
-    result,
+    message,
     options.maxMessageLength,
-    resolveMessageParseMode(result.extra, options.parseMode),
+    resolveMessageParseMode(fields, options.parseMode),
   );
 }
 

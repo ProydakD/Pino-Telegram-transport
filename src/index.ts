@@ -301,7 +301,7 @@ export default function telegramTransport(options: TelegramTransportOptions) {
   ): TelegramRequest[] {
     const method: TelegramMethod = message.method ?? 'sendMessage';
     const base = createBasePayload(target);
-    const extra = { ...(message.extra ?? {}) } as Record<string, unknown>;
+    const extra = message.extra ?? {};
 
     switch (method) {
       case 'sendMessage': {
@@ -328,14 +328,12 @@ export default function telegramTransport(options: TelegramTransportOptions) {
           throw new Error('Форматтер должен вернуть поле photo для метода sendPhoto.');
         }
         const caption = typeof extra.caption === 'string' ? extra.caption : message.text;
-        delete extra.photo;
-        delete extra.caption;
         const payload: TelegramPhotoPayload = {
           ...base,
+          ...extra,
           photo: media,
           caption,
         };
-        Object.assign(payload, extra);
         return [{ method, payload }];
       }
       case 'sendDocument': {
@@ -344,14 +342,12 @@ export default function telegramTransport(options: TelegramTransportOptions) {
           throw new Error('Форматтер должен вернуть поле document для метода sendDocument.');
         }
         const caption = typeof extra.caption === 'string' ? extra.caption : message.text;
-        delete extra.document;
-        delete extra.caption;
         const payload: TelegramDocumentPayload = {
           ...base,
+          ...extra,
           document: media,
           caption,
         };
-        Object.assign(payload, extra);
         return [{ method, payload }];
       }
       default:

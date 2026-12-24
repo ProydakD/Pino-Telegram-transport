@@ -20,6 +20,22 @@ it.each(['HTML', 'html', 'HtMl'])(
   },
 );
 
+it('truncates and sends with the same formatter-provided parse_mode', async () => {
+  const modes = ['HTML', undefined];
+  const { sent } = await capture({
+    maxMessageLength: 12,
+    formatMessage: () => ({
+      text: '<b>abcdefghi</b>',
+      extra: {
+        get parse_mode() {
+          return modes.shift();
+        },
+      },
+    }),
+  });
+  expect(sent).toMatchObject([{ text: '<b>ab...</b>', parse_mode: 'HTML' }]);
+});
+
 it('treats a parse_mode reset as plain text when truncating or splitting', async () => {
   const text = '<worker-7> upload failed';
   const formatMessage = () => ({ text, extra: { parse_mode: undefined } });
