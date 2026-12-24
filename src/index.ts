@@ -263,6 +263,7 @@ export default function telegramTransport(options: TelegramTransportOptions) {
     }
   }
   function shouldProcessLog(log: PinoLog): boolean {
+    if (normalized.minLevel === Infinity) return false;
     if (!Number.isFinite(log.level)) {
       return true;
     }
@@ -270,6 +271,7 @@ export default function telegramTransport(options: TelegramTransportOptions) {
   }
 
   function shouldSendToTarget(log: PinoLog, target: TelegramChatTarget): boolean {
+    if (target.minLevel === Infinity) return false;
     if (!Number.isFinite(log.level)) {
       return true;
     }
