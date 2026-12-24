@@ -31,10 +31,12 @@ export function normalizeBinaryFile(
   return {
     data,
     filename:
-      'filename' in value && typeof value.filename === 'string' ? value.filename : undefined,
+      'filename' in value && typeof value.filename === 'string' && value.filename.trim()
+        ? value.filename
+        : filename,
     contentType:
-      'contentType' in value && typeof value.contentType === 'string'
+      'contentType' in value && typeof value.contentType === 'string' && value.contentType.trim()
         ? value.contentType
-        : undefined,
+        : contentType,
   };
 }

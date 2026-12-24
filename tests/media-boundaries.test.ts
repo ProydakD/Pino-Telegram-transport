@@ -51,3 +51,16 @@ it('avoids silently coercing invalid bytes', async () => {
   expect(sent.map((p) => 'photo' in p)).toEqual([true, false, false, false, false]);
   expect(text).not.toContain('mediaBuffer');
 });
+
+it('uses log metadata for wrapped bytes', async () => {
+  const { sent } = await capture({}, [
+    {
+      level: 30,
+      messageType: 'document',
+      mediaFilename: 'log.csv',
+      mediaContentType: 'text/csv',
+      mediaBuffer: { data: Buffer.from('x') },
+    },
+  ]);
+  expect(sent[0]).toMatchObject({ document: { filename: 'log.csv', contentType: 'text/csv' } });
+});
