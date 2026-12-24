@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { once } from 'node:events';
 import telegramTransport from '../src';
 import { capture } from './capture';
 it('honours silent even for logs without level', async () => {
@@ -138,4 +139,24 @@ it('reports only malformed records and omits the input', async () => {
   } finally {
     stderr.mockRestore();
   }
+});
+
+it('preserves byte fragments and the final record without LF', async () => {
+  const out: string[] = [];
+  const stream = telegramTransport({
+    botToken: '0:fixture',
+    chatId: 7,
+    minDelayBetweenMessages: 0,
+    overflowStrategy: 'block',
+    formatMessage: ({ log }) => ({ text: String(log.msg) }),
+    send: async (p) => {
+      if ('text' in p) out.push(p.text);
+    },
+  });
+  const done = once(stream, 'finish');
+  for (const byte of Buffer.from('{"msg":"я😀"}\r\n{"msg":"尾"}'))
+    stream.write(Buffer.from([byte]));
+  stream.end();
+  await done;
+  expect(out).toEqual(['я😀', '尾']);
 });
