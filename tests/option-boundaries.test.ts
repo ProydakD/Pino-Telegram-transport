@@ -13,3 +13,7 @@ it('normalizes scalar and object targets alike', () => {
   ).toEqual([-17, '@room']);
   expect(() => normalizeOptions({ ...base, chatId: [' '] })).toThrow('чата');
 });
+
+it('treats a blank token as missing', () => {
+  expect(() => normalizeOptions({ ...base, botToken: ' ' })).toThrow('botToken');
+});

@@ -73,8 +73,8 @@ export function normalizeOptions(options: TelegramTransportOptions): NormalizedD
     throw new Error('Опции транспорта должны быть объектом');
   }
 
-  const { botToken } = options;
-  if (!botToken || typeof botToken !== 'string') {
+  const botToken = typeof options.botToken === 'string' ? options.botToken.trim() : '';
+  if (!botToken) {
     throw createConfigurationError('Необходимо указать botToken', 'MISSING_BOT_TOKEN');
   }
 
