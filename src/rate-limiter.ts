@@ -68,7 +68,7 @@ export class TaskQueue {
   private readonly overflowStrategy: TelegramQueueOverflowStrategy;
   private readonly entries: TaskQueueEntry[] = [];
   private readonly idleResolvers: Array<() => void> = [];
-  private readonly spaceResolvers: Array<() => void> = [];
+  private readonly blocked: TaskQueueEntry[] = [];
   private isRunning = false;
 
   constructor(options: TaskQueueOptions = {}) {
@@ -102,7 +102,7 @@ export class TaskQueue {
       rejectDone,
     };
 
-    void this.enqueue(entry);
+    this.enqueue(entry);
 
     return { ready, done };
   }
@@ -122,16 +122,12 @@ export class TaskQueue {
     });
   }
 
-  private async enqueue(entry: TaskQueueEntry): Promise<void> {
-    if (this.overflowStrategy === 'block') {
-      await this.waitForSpace();
-      this.entries.push(entry);
-      entry.resolveReady();
-      this.start();
-      return;
-    }
-
+  private enqueue(entry: TaskQueueEntry): void {
     if (this.isFull()) {
+      if (this.overflowStrategy === 'block') {
+        this.blocked.push(entry);
+        return;
+      }
       if (this.overflowStrategy === 'dropNewest') {
         entry.resolveReady();
         queueMicrotask(() => {
@@ -165,7 +161,11 @@ export class TaskQueue {
         continue;
       }
 
-      this.notifySpaceResolvers();
+      const next = this.blocked.shift();
+      if (next) {
+        this.entries.push(next);
+        next.resolveReady();
+      }
 
       try {
         await entry.task();
@@ -185,21 +185,6 @@ export class TaskQueue {
 
   private isFull(): boolean {
     return Number.isFinite(this.maxSize) && this.entries.length >= this.maxSize;
-  }
-
-  private async waitForSpace(): Promise<void> {
-    while (this.isFull()) {
-      await new Promise<void>((resolve) => {
-        this.spaceResolvers.push(resolve);
-      });
-    }
-  }
-
-  private notifySpaceResolvers(): void {
-    while (this.spaceResolvers.length > 0 && !this.isFull()) {
-      const resolve = this.spaceResolvers.shift();
-      resolve?.();
-    }
   }
 
   private resolveIdle(): void {
