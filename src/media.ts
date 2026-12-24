@@ -11,6 +11,8 @@ function readBytes(value: unknown): Uint8Array | undefined {
     'data' in value &&
     Array.isArray(value.data)
   ) {
+    if (!value.data.every((byte) => Number.isInteger(byte) && byte >= 0 && byte <= 255))
+      return undefined;
     return Uint8Array.from(value.data);
   }
   return undefined;

@@ -38,3 +38,16 @@ it('truncates rich media instead of splitting it', async () => {
   expect(text).toHaveLength(1024);
   expect(text.endsWith('...</b>')).toBe(true);
 });
+
+it('avoids silently coercing invalid bytes', async () => {
+  const { sent, text } = await capture(
+    {},
+    [[0, 255], [256], [-1], [3.5], ['4']].map((data) => ({
+      level: 30,
+      messageType: 'photo',
+      mediaBuffer: { type: 'Buffer', data },
+    })),
+  );
+  expect(sent.map((p) => 'photo' in p)).toEqual([true, false, false, false, false]);
+  expect(text).not.toContain('mediaBuffer');
+});
