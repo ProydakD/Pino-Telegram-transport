@@ -59,11 +59,13 @@ export async function buildMessage(
     const source = typeof caption === 'string' ? caption : result.text;
     const raw = extra?.caption_entities;
     const fields: Record<string, unknown> = { ...extra };
-    const entities = fields.parse_mode ? undefined : readCaptionEntities(raw);
+    const explicitNone =
+      typeof fields.parse_mode === 'string' && fields.parse_mode.toLowerCase() === 'none';
+    const entities = !fields.parse_mode || explicitNone ? readCaptionEntities(raw) : undefined;
     if (entities) {
       const limited = truncateCaptionWithEntities(source, options.maxMessageLength, entities);
       Object.assign(fields, limited);
-      fields.parse_mode = undefined;
+      if (!explicitNone) fields.parse_mode = undefined;
       // Пользовательский send получает поле в том же формате, что и у форматтера.
       if (options.send && typeof raw === 'string') {
         fields.caption_entities =

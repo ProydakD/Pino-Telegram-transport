@@ -251,9 +251,16 @@ it('adjusts both ends across mixed line breaks without expanding existing CRLF t
   ]);
 });
 
-it.each(['sendPhoto', 'sendDocument'] as const)(
-  'keeps links and clips serialized %s entities in JSON and multipart',
-  async (method) => {
+it.each([
+  ['sendPhoto', undefined],
+  ['sendPhoto', 'none'],
+  ['sendPhoto', 'None'],
+  ['sendDocument', undefined],
+  ['sendDocument', 'none'],
+  ['sendDocument', 'None'],
+] as const)(
+  'clips %s entities in JSON and multipart with parse_mode %s',
+  async (method, parse_mode) => {
     const field = method === 'sendPhoto' ? 'photo' : 'document';
     const link = { type: 'text_link', offset: 0, length: 6, url: 'https://example.org' };
     const entities = [
@@ -269,20 +276,40 @@ it.each(['sendPhoto', 'sendDocument'] as const)(
         extra: {
           [field]: media,
           caption: 'Report failed',
-          parse_mode: undefined,
+          parse_mode,
           caption_entities,
         },
       });
       const json = await requestBody(format('https://example.org/report'), 9);
-      expect(await json.json()).toMatchObject({ caption: 'Report...', caption_entities: expected });
+      const payload = await json.json();
+      expect(payload).toMatchObject({ caption: 'Report...', caption_entities: expected });
+      expect(payload.parse_mode).toBe(parse_mode);
 
       const upload = await requestBody(format(Buffer.from('file')), 9);
       const form = await upload.formData();
       expect(form.get('caption')).toBe('Report...');
+      expect(form.get('parse_mode')).toBe(parse_mode ?? null);
       expect(JSON.parse(String(form.get('caption_entities')))).toEqual(expected);
     }
   },
 );
+
+it('does not reuse plain text ranges when truncating active HTML', async () => {
+  const { sent } = await capture({
+    maxMessageLength: 12,
+    formatMessage: () => ({
+      method: 'sendPhoto',
+      text: '<b>Report failed</b>',
+      extra: {
+        photo: 'id',
+        parse_mode: 'hTmL',
+        caption_entities: [{ type: 'bold', offset: 0, length: 6 }],
+      },
+    }),
+  });
+  expect(sent).toMatchObject([{ caption: '<b>Re...</b>', parse_mode: 'hTmL' }]);
+  expect(sent[0]).not.toHaveProperty('caption_entities');
+});
 
 it('preserves serialized entities and LF offsets for a custom send', async () => {
   const caption = 'OK\n😀 next';
