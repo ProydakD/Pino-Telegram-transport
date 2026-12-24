@@ -48,3 +48,7 @@ it('isolates formatter key lists', () => {
   expect(opts.extraKeys).toEqual(['job']);
   expect(opts.contextKeys).not.toBe(opts.extraKeys);
 });
+
+it.each([0, -1, 1.3, NaN, Infinity])('rejects invalid dedup budget %s', (dedupMaxEntries) => {
+  expect(() => normalizeOptions({ ...base, dedupMaxEntries })).toThrow('dedupMaxEntries');
+});
