@@ -90,7 +90,7 @@ logger.warn({
 
 По умолчанию форматтер ищет в логе поля `messageType` (`text`/`photo`/`document`), `mediaUrl`, `mediaBuffer`, `mediaFilename`, `mediaContentType` и `caption`.
 Для двоичных вложений принимает `Buffer`, `Uint8Array`, `ArrayBuffer` или объекты `{ type: 'Buffer', data: number[] }`.
-Telegram ограничивает подпись медиа 1024 символами, поэтому держи `caption` в этом бюджете.
+Подпись `caption` не разбивается на части. Транспорт обрезает её до меньшего из двух лимитов: 1024 символа и `maxMessageLength`.
 
 ## Кастомизация заголовков
 
@@ -107,14 +107,13 @@ pino({
         error: 'Ошибка',
         extras: 'Дополнительно',
       },
-      includeExtras: false,
       extraKeys: ['requestId', 'userId'],
     },
   },
 });
 ```
 
-Комбинируй `headings`, `includeExtras`, `extraKeys`, `contextKeys`, `maxMessageLength` и `splitLongMessages`, чтобы адаптировать внешний вид сообщений.
+В этом примере в «Дополнительно» попадут только `requestId` и `userId` из корня записи. Уберите `extraKeys` для автоматического выбора полей. При `extraKeys: []` или `includeExtras: false` блок не выводится.
 
 ## Пользовательский метод отправки `send`
 
@@ -210,7 +209,7 @@ export const handler = async (event: unknown) => {
 
 ### Маршрутизация, CLI и снижение шума
 
-- У каждого target теперь может быть свой `minLevel`, поэтому ошибки и предупреждения можно разводить по разным чатам.
+- Порог `minLevel` чата не может ослабить общий. Уровни `40`, `"40"` и `"warn"` проходят одинаковые [правила фильтрации](docs/configuration.ru.md#уровни-маршрутизация-и-отображение).
 - Встроенные preset'ы `formatPreset: 'compact' | 'verbose'` позволяют быстро переключаться между коротким и подробным форматом.
 - `dedupWindowMs` подавляет повторяющиеся текстовые события в заданном временном окне.
 - `pino-telegram-cli check --probe-message` проверяет не только доступ к чату, но и реальные права на отправку.

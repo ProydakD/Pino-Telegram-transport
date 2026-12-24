@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { createMediaFormatter } from '../src';
 import { capture } from './capture';
 
 it.each(['HTML', 'html', 'HtMl'])(
@@ -102,7 +103,32 @@ it.each(['compact', 'verbose'] as const)('renders falsy context in %s', async (f
   }
 });
 
-it.each(['compact', 'verbose'] as const)(
+it.each(['default', 'compact', 'verbose'] as const)(
+  'keeps the unused context alias in Extras in %s',
+  async (formatPreset) => {
+    const { text } = await capture({ formatPreset }, [
+      {
+        level: 50,
+        msg: 'Ошибка оплаты',
+        context: 'PaymentService',
+        ctx: { requestId: 'REQ-42', orderId: 12345, token: 'HIDDEN' },
+        jobId: 'JOB-7',
+      },
+    ]);
+    const [main, extras] = text.split('Extras');
+    expect(main).toMatch(/Context[\s\S]*PaymentService/);
+    expect(extras).toContain('&quot;ctx&quot;');
+    expect(extras).toContain('[REDACTED]');
+    expect(text).not.toContain('HIDDEN');
+    for (const marker of ['REQ-42', '12345', 'JOB-7']) {
+      expect(extras).toContain(marker);
+      expect(text.split(marker)).toHaveLength(2);
+    }
+    expect(text.match(/PaymentService/g)).toHaveLength(1);
+  },
+);
+
+it.each(['default', 'compact', 'verbose'] as const)(
   'uses the next context alias after null in %s without duplicating Extras',
   async (formatPreset) => {
     const logs = [{ level: 30, context: null, ctx: { job: 'J42' } }];
@@ -113,7 +139,11 @@ it.each(['compact', 'verbose'] as const)(
     for (const context of [false, 0, '']) {
       const first = await capture({ formatPreset }, [{ ...logs[0], context }]);
       expect(first.text).toContain('Context');
-      expect(first.text).not.toContain('J42');
+      const [main, extras] = first.text.replace(/&quot;/g, '"').split('Extras');
+      expect(main.split('Context')[1]).toContain(JSON.stringify(context));
+      expect(main).not.toContain('J42');
+      expect(extras).toContain('J42');
+      expect(first.text.match(/J42/g)).toHaveLength(1);
     }
     const masked = await capture({ formatPreset, redactKeys: ['ctx'] }, logs);
     expect(masked.text).toContain('[REDACTED]');
@@ -122,6 +152,43 @@ it.each(['compact', 'verbose'] as const)(
     expect(hidden.text).not.toContain('J42');
   },
 );
+
+it('selects the first own context key by name even when values match', async () => {
+  const format = createMediaFormatter();
+  let reads = 0;
+  const log = Object.freeze({
+    level: 30,
+    trace: '[REDACTED]',
+    get service() {
+      reads++;
+      return '[REDACTED]';
+    },
+  });
+  const { text } = await capture({
+    contextKeys: ['toString', 'service', 'trace'],
+    formatMessage: (input) => format({ ...input, log }),
+  });
+  const [main, extras] = text.split('Extras');
+  expect(main).toMatch(/Context[\s\S]*\[REDACTED\]/);
+  expect(extras).toMatch(/trace[\s\S]*\[REDACTED\]/);
+  expect(extras).not.toContain('service');
+  expect(reads).toBe(1);
+});
+
+it('honours Extras selection and root redaction for unused context aliases', async () => {
+  const logs = [{ level: 30, context: 'SVC', ctx: 'HIDDEN', job: 'JOB-7' }];
+  for (const options of [{ includeExtras: false }, { extraKeys: [] }, { extraKeys: ['context'] }]) {
+    expect((await capture(options, logs)).text).not.toMatch(/Extras|HIDDEN|JOB-7/);
+  }
+  const masked = await capture({ redactKeys: ['CONTEXT'] }, logs);
+  expect(masked.text).toMatch(/Context[\s\S]*\[REDACTED\][\s\S]*Extras[\s\S]*JOB-7/);
+  expect(masked.text).not.toMatch(/SVC|HIDDEN/);
+  for (const extraKeys of [undefined, ['ctx']]) {
+    const { text } = await capture({ extraKeys, redactKeys: ['CTX'] }, logs);
+    expect(text).toMatch(/Extras[\s\S]*\[REDACTED\]/);
+    expect(text).not.toContain('HIDDEN');
+  }
+});
 
 it('does not duplicate context aliases or implicitly re-enable context', async () => {
   const logs = [{ level: 30, ctx: 'MARKER' }];

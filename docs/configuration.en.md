@@ -60,7 +60,6 @@ stream.end(row + '\n' + row + '\n');
 ```
 
 - Uses level emojis (`🔍`, `🐛`, `ℹ️`, `⚠️`, `❗️`, `💀`) and block headings.
-- Both presets display custom level `55` and the string `"55"` as `LEVEL 55`, and the name `critical` as `LEVEL critical`. Use names starting with a letter, followed by letters, digits, hyphens or underscores. This affects display, not `minLevel` filtering.
 - Truncates the message according to `maxMessageLength` without breaking HTML tags or entities.
 - With `splitLongMessages: true`, long messages are split into parts. Parts containing only whitespace or empty HTML tags are skipped. Whitespace in other parts is preserved.
 - With `dedupWindowMs > 0`, repeated text events for the same target are suppressed inside the configured window.
@@ -69,6 +68,14 @@ stream.end(row + '\n' + row + '\n');
 - The `compact` preset emits a short `LEVEL + time + message` line and collapses `Context`, `Error`, and `Extras` into compact JSON blocks.
 - For `parseMode: 'HTML'`, use only tags supported by the Telegram Bot API: `b/strong`, `i/em`, `u/ins`, `s/strike/del`, `a`, `code`, `pre`, nested `pre` + `code class="language-..."`, `blockquote` (including `expandable`), `tg-spoiler`, `tg-emoji`.
 - Named HTML entities in the Bot API are limited to `&lt;`, `&gt;`, `&amp;`, and `&quot;`; the transport also encodes apostrophes as `&#39;`.
+
+## Level routing and display
+
+A record must meet both the global `minLevel` and the chat's threshold. Equality is enough. A chat can only raise the global threshold: with a global minimum of `warn`, a chat set to `info` receives `warn`, `error` and `fatal`, while a chat set to `error` receives only `error` and `fatal` among the standard levels.
+
+The filter recognizes `trace`, `debug`, `info`, `warn`, `error` and `fatal` regardless of case or surrounding whitespace. It also accepts finite numbers and their exact `String(n)` representations. For example, `50`, `"50"` and `" ERROR "` are equivalent. Levels `"0"` and `"55"` compare as numbers. A missing or unrecognized `level` (such as `"critical"`, `"050"`, `"5e1"`, `"0x32"` or `"50.0"`) passes any finite threshold. Setting `minLevel: 'silent'` blocks every record for the transport or that chat.
+
+The display label does not set the priority. Built-in formatters show `55` and `"55"` as `LEVEL 55`, and `critical` as `LEVEL critical`. Use names starting with a letter, followed by letters, digits, hyphens or underscores. Even if the formatter displays `INFO` for an unknown value, the filter does not substitute `30`. Custom `formatMessage` callbacks and deduplication see the original `log.level`.
 
 ## Media Formatter
 
@@ -126,14 +133,14 @@ All keys are optional; the transport falls back to defaults when a heading is om
 
 ## Context and Extras
 
-The transport checks `contextKeys` in order. With `context: null`, it tries `ctx` next. Values such as `false`, `0` and `''` are retained. A present key marked for redaction stops the search.
+The transport checks the record's own properties in `contextKeys` order. The first value other than `null` or `undefined` goes into `Context`, including `false`, `0` or `''`. By default, the transport tries `ctx` after `context: null`.
 
-Automatic Extras also excludes `contextKeys`, even with `includeContext: false`. An explicit `extraKeys` list can opt a non-reserved alias such as `ctx` back in. An empty list or a list of reserved fields adds no Extras. Listing the root context key or `err` in `redactKeys` masks the entire block. This does not filter free text: the application is responsible for `msg`, explicit captions and custom `formatMessage` output.
+For example, given `{ context: 'PaymentService', ctx: { requestId: 'REQ-42' }, jobId: 'JOB-7' }`, `Context` shows `PaymentService` and `Extras` contains the `ctx` object and `jobId`. If only `ctx` is present, it appears once in `Context`.
 
-- Context is rendered inside a `<pre>` block.
-- The Extras section prints `key: value` pairs excluding reserved fields (`level`, `time`, `msg`, `context`, `err`).
-- Sensitive keys (`token`, `password`, `secret`, `authorization`, `cookie`, `apiKey`) are replaced with `[REDACTED]` by default.
-- Redaction applies to `Context`, `Error`, and `Extras` without mutating the original log object.
+- Without `extraKeys`, the transport excludes the selected context key and the reserved fields `level`, `time`, `msg`, `context` and `err` from `Extras`. Other fields in `contextKeys` remain in `Extras`.
+- With `includeContext: false`, automatic selection hides all fields in `contextKeys`. The same applies when the transport encounters a root context key marked for redaction: it displays `[REDACTED]` and stops searching even if the value is `null`.
+- An explicit `extraKeys` list selects only the named, non-reserved fields. For example, `extraKeys: ['ctx']` allows `ctx` even with `Context` disabled. An empty list or a list of reserved fields produces no `Extras`. Omit the option for automatic selection. Setting `includeExtras: false` overrides the list.
+- `redactKeys` masks root and nested fields in `Context`, `Error` and `Extras` without changing the original record, even with explicit selection. Listing `err` masks the entire error block. The application is responsible for `msg`, explicit captions and custom `formatMessage` output.
 - Watch `maxMessageLength` when logging large objects.
 
 ## Telegram Limits

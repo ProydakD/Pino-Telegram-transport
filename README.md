@@ -90,7 +90,7 @@ logger.warn({
 
 By default the formatter looks for `messageType` (`text`/`photo`/`document`), `mediaUrl`, `mediaBuffer`, `mediaFilename`, `mediaContentType`, and `caption`.
 Binary payloads can be provided as `Buffer`, `Uint8Array`, `ArrayBuffer`, or `{ type: 'Buffer', data: number[] }` objects.
-Telegram limits media captions to 1024 characters, so keep `caption` within that budget.
+The transport never splits a media `caption`. It truncates it to the smaller of 1024 characters and `maxMessageLength`.
 
 ## Custom Headings
 
@@ -107,14 +107,13 @@ pino({
         error: 'Error',
         extras: 'Extras',
       },
-      includeExtras: false,
       extraKeys: ['requestId', 'userId'],
     },
   },
 });
 ```
 
-Combine `headings`, `includeExtras`, `extraKeys`, `contextKeys`, `maxMessageLength`, and `splitLongMessages` to tailor the message format.
+In this example, only the top-level `requestId` and `userId` fields appear in `Extras`. Omit `extraKeys` for automatic selection. Either `extraKeys: []` or `includeExtras: false` hides the block.
 
 ## Custom `send` Function
 
@@ -210,7 +209,7 @@ Recent releases focused on three areas: safer delivery, safer formatting, and lo
 
 ### Better routing, CLI, and signal-to-noise ratio
 
-- Each target can define its own `minLevel`, so errors and warnings can go to different chats.
+- A chat's `minLevel` cannot lower the global threshold. Levels `40`, `"40"` and `"warn"` follow the same [routing rules](docs/configuration.en.md#level-routing-and-display).
 - Built-in `formatPreset: 'compact' | 'verbose'` makes it easier to switch between dense operational logs and more detailed output.
 - `dedupWindowMs` suppresses repeated text events inside a configurable time window.
 - `pino-telegram-cli check --probe-message` verifies real send permissions, not just chat visibility.
