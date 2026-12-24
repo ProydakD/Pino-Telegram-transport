@@ -80,8 +80,11 @@ export interface TelegramTransportOptions {
   disableNotification?: boolean;
   /** Запрет предпросмотра ссылок (только для sendMessage). */
   disableWebPagePreview?: boolean;
-  /** Включать ли пользовательский контекст. */
+  /** Добавлять время в заголовок или отдельную строку. */
   includeTimestamp?: boolean;
+  /** Добавлять stack в блок ошибки. */
+  includeErrorStack?: boolean;
+  /** Включать ли пользовательский контекст. */
   includeContext?: boolean;
   /** Ключи, из которых извлекается контекст. */
   contextKeys?: string | string[];
@@ -176,6 +179,7 @@ export interface NormalizedOptions {
   disableNotification: boolean;
   disableWebPagePreview: boolean;
   includeTimestamp?: boolean;
+  includeErrorStack?: boolean;
   includeContext: boolean;
   contextKeys: string[];
   includeExtras: boolean;

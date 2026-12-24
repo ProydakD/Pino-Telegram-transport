@@ -218,7 +218,12 @@ function extractError({ err }: PinoLog, options: NormalizedOptions): unknown {
   if (!err) return undefined;
   if (options.redactKeys.includes('err')) return REDACTED_VALUE;
   const payload =
-    typeof err === 'string' ? { message: err } : { message: err.message, stack: err.stack };
+    typeof err === 'string'
+      ? { message: err }
+      : {
+          message: err.message,
+          stack: options.includeErrorStack === false ? undefined : err.stack,
+        };
   return redactSensitiveData(payload, options.redactKeys);
 }
 

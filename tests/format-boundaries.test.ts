@@ -78,3 +78,12 @@ it.each(['compact', 'verbose'] as const)(
     expect(text).toContain('ok');
   },
 );
+
+it.each(['compact', 'verbose'] as const)('can omit the error stack in %s', async (formatPreset) => {
+  const logs = [{ level: 50, err: { message: 'failure', stack: 'TRACE' } }];
+  expect((await capture({ formatPreset }, logs)).text).toContain('TRACE');
+  const { text } = await capture({ formatPreset, includeErrorStack: false }, logs);
+  expect(text).toContain('failure');
+  expect(text).not.toContain('TRACE');
+  expect(text).not.toContain('stack');
+});

@@ -151,6 +151,7 @@ export function normalizeOptions(options: TelegramTransportOptions): NormalizedD
     disableNotification: options.disableNotification ?? false,
     disableWebPagePreview: options.disableWebPagePreview ?? true,
     includeTimestamp: options.includeTimestamp ?? true,
+    includeErrorStack: options.includeErrorStack ?? true,
     includeContext,
     contextKeys: [...contextKeys],
     includeExtras: options.includeExtras ?? DEFAULT_INCLUDE_EXTRAS,
