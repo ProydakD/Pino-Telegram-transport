@@ -105,6 +105,8 @@ All keys are optional; the transport falls back to defaults when a heading is om
 
 ## Context and Extras
 
+Automatic Extras also excludes `contextKeys`, even with `includeContext: false`. An explicit `extraKeys` list can opt a non-reserved alias such as `ctx` back in. An empty list or a list of reserved fields adds no Extras. Zero and false remain visible as context. Listing the root context key or `err` in `redactKeys` masks the entire block. This does not filter free text: the application is responsible for `msg`, explicit captions and custom `formatMessage` output.
+
 - Context is rendered inside a `<pre>` block.
 - The Extras section prints `key: value` pairs excluding reserved fields (`level`, `time`, `msg`, `context`, `err`).
 - Sensitive keys (`token`, `password`, `secret`, `authorization`, `cookie`, `apiKey`) are replaced with `[REDACTED]` by default.
