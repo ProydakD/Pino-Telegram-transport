@@ -140,7 +140,7 @@ export default function telegramTransport(options: TelegramTransportOptions) {
 
     for (const line of extractLines(flushRemainder)) {
       if (client.signal.aborted) break;
-      if (!line) continue;
+      if (!/\S/.test(line)) continue;
       const log = parseLog(line);
       if (!log || !shouldProcessLog(log)) continue;
       const task = queue.push(() => processLog(log));

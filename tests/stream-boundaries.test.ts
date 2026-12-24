@@ -127,3 +127,15 @@ it('notifies concurrent flushes once after buffered writes', async () => {
   stream.end();
   expect(events).toEqual(['sent', 'sent', 'a', 'b']);
 });
+
+it('reports only malformed records and omits the input', async () => {
+  const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    const { sent } = await capture({}, ' \t\r\nMARKER invalid\n{}\n');
+    expect(sent).toHaveLength(1);
+    expect(stderr).toHaveBeenCalledTimes(1);
+    expect(stderr.mock.calls[0].join(' ')).not.toContain('MARKER');
+  } finally {
+    stderr.mockRestore();
+  }
+});
