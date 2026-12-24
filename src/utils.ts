@@ -499,50 +499,30 @@ export function splitHtml(text: string, maxLength: number): string[] {
     return [text];
   }
 
-  const tokens = Array.from(tokenizeHtml(text));
   const parts: string[] = [];
   let openTags: HtmlOpenTag[] = [];
   let currentPart = '';
   let hasContent = false;
-  let index = 0;
-
-  while (index < tokens.length) {
-    if (!currentPart) {
+  let offset = 0;
+  for (const token of tokenizeHtml(text)) {
+    const nextOpenTags = updateOpenTags(openTags, token);
+    const required = token.value.length + buildClosingTags(nextOpenTags).length;
+    if (currentPart.length + required > maxLength && hasContent) {
+      parts.push(currentPart + buildClosingTags(openTags));
       currentPart = buildOpeningTags(openTags);
       hasContent = false;
     }
-
-    const token = tokens[index];
-    const nextOpenTags = updateOpenTags(openTags, token);
-    const candidate = `${currentPart}${token.value}${buildClosingTags(nextOpenTags)}`;
-
-    if (candidate.length <= maxLength) {
-      currentPart += token.value;
-      if (token.kind !== 'tag') hasContent = true;
-      openTags = nextOpenTags;
-      index += 1;
-      continue;
+    if (currentPart.length + required > maxLength) {
+      const remaining = buildOpeningTags(openTags) + text.slice(offset);
+      parts.push(truncateHtml(remaining, maxLength).text);
+      return parts;
     }
-
-    if (hasContent) {
-      parts.push(`${currentPart}${buildClosingTags(openTags)}`);
-      currentPart = '';
-      hasContent = false;
-      continue;
-    }
-
-    const remainingHtml = `${buildOpeningTags(openTags)}${tokens
-      .slice(index)
-      .map((item) => item.value)
-      .join('')}`;
-    parts.push(truncateHtml(remainingHtml, maxLength).text);
-    return parts;
+    currentPart += token.value;
+    if (token.kind !== 'tag') hasContent = true;
+    openTags = nextOpenTags;
+    offset += token.value.length;
   }
-
-  if (hasContent || parts.length === 0) {
-    parts.push(`${currentPart}${buildClosingTags(openTags)}`);
-  }
-
+  if (hasContent || parts.length === 0) parts.push(currentPart + buildClosingTags(openTags));
   return parts;
 }
 
