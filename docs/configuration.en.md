@@ -69,6 +69,8 @@ Override these keys with `createMediaFormatter({ typeKey, urlKey, bufferKey, ...
 
 ## Client Behaviour
 
+The active send does not count towards `maxQueueSize`. In `block` mode the parser waits for admission before consuming another record. This does not limit incoming chunk size. With `dropOldest` or `dropNewest`, each dropped record reports `QUEUE_OVERFLOW` to `onDeliveryError` if configured. A formatter failure at one destination does not stop the others. `silent` also excludes records without a level. On a direct stream, `flush(callback)` waits for complete lines but does not terminate a partial line: call `end()` to process the final record without LF.
+
 With deduplication enabled, every destination and topic uses its own key per event. For example, 100 events across two chats need at least 200 keys. At `dedupMaxEntries` the oldest successful delivery is evicted, so a repeat may pass before the window expires. Suppressed repeats do not extend the window. The limit counts keys, not bytes.
 
 - Without `proxyUrl` the client uses the process's `fetch`, including on Node 18.13–18.16. On those versions it releases each attempt's signal after reading the response to avoid retaining memory. If `fetch` is unavailable, the direct transport (unless configured with `send`) and CLI network commands fail before connecting. Cancellation on `destroy()` is preserved, including with `requestTimeoutMs: 0`. Set `proxyUrl: process.env.TELEGRAM_PROXY_URL` in the transport options (worker or direct stream) to opt into a proxy. The transport does not read that variable automatically. A dispatcher set in the main thread is not automatically inherited by a Pino worker.
