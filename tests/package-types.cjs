@@ -40,6 +40,8 @@ const legacyInput: FormatMessageInput = {
     headings: { time: 'Time', context: 'Context', error: 'Error', extras: 'Extras' },
   },
 };
+const message: string | undefined = legacyInput.log.err?.message;
+assert.equal(message, undefined);
 const withThreshold: FormatMessageInput = {
   ...legacyInput,
   options: { ...legacyInput.options, proxyRetryAfterLimit: 10000 },

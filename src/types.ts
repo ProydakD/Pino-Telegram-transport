@@ -157,7 +157,7 @@ export interface PinoLog {
   time?: number | string;
   msg?: string;
   context?: unknown;
-  err?: string | ({ message?: string; stack?: string } & Record<string, unknown>);
+  err?: { message?: string; stack?: string } & Record<string, unknown>;
   [key: string]: unknown;
 }
 
