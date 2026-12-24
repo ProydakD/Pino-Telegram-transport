@@ -24,3 +24,17 @@ it.each(['sendPhoto', 'sendDocument'] as const)(
     expect(extra.caption).toBe('ABCDEFGHIJKLM');
   },
 );
+
+it('truncates rich media instead of splitting it', async () => {
+  const { sent, text } = await capture({
+    splitLongMessages: true,
+    formatMessage: () => ({
+      method: 'sendDocument',
+      text: '<b>' + 'a'.repeat(1400) + '</b>',
+      extra: { document: 'id' },
+    }),
+  });
+  expect(sent).toHaveLength(1);
+  expect(text).toHaveLength(1024);
+  expect(text.endsWith('...</b>')).toBe(true);
+});
