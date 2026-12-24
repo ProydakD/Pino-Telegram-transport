@@ -76,7 +76,7 @@ export function buildDefaultMessage(
   const parts: string[] = [header, `<b>${escapeHtml(headings.time)}:</b> ${escapeHtml(timestamp)}`];
 
   const context = extractContext(log, options);
-  if (context) {
+  if (context !== undefined && context !== null) {
     parts.push(
       formatContextBlock(headings.context, redactSensitiveData(context, options.redactKeys)),
     );
@@ -120,7 +120,7 @@ export function buildCompactMessage(
   const parts: string[] = [header];
 
   const context = extractContext(log, options);
-  if (context) {
+  if (context !== undefined && context !== null) {
     parts.push(
       formatCompactBlock(headings.context, redactSensitiveData(context, options.redactKeys)),
     );
